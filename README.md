@@ -112,8 +112,8 @@ Procura materiais pelo texto breve e mostra o estoque disponível de cada um:
    Sem asteriscos, o app procura o texto em qualquer parte: `cabo ext` vira `*cabo ext*`.
 2. Fica só com os resultados em português.
 3. Busca o **estoque disponível**:
-   - **até 10 materiais**: na LS24, um material por vez;
-   - **mais de 10**: na LX02, numa consulta só, filtrada pelo mesmo texto breve.
+   - **até 5 materiais**: na LS24, um material por vez;
+   - **mais de 5**: na LX02, numa consulta só, filtrada pelo mesmo texto breve.
      Posições **PERDA** não contam. Se a LX02 falhar, o app avisa e usa a LS24.
 
 O resultado lista primeiro os materiais com estoque e depois os sem estoque, diz

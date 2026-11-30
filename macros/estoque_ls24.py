@@ -3,8 +3,8 @@
 1. Na LS24, abre a busca de material (F4) e pesquisa o texto breve com curingas.
 2. Fica só com os resultados em português.
 3. Estoque disponível de cada material encontrado:
-   - até 10 materiais: consulta a LS24 de um por um;
-   - mais de 10: uma consulta só na LX02, filtrada pelo mesmo texto (posições PERDA
+   - até 5 materiais: consulta a LS24 de um por um;
+   - mais de 5: uma consulta só na LX02, filtrada pelo mesmo texto (posições PERDA
      não contam). Se a LX02 falhar, volta para a LS24.
 No fim, mostra todos os encontrados (primeiro os que têm estoque) e copia a lista
 para o Ctrl+V: material, texto breve e quantidade, um por linha.
@@ -33,7 +33,7 @@ CAMPO_TEXTO_BREVE = RESTRICOES + "sub:SAPLSDH4:0220/txtG_SELFLD_TAB-LOW[0,24]"
 CAMPOS_MAXIMO = (RESTRICOES + "sub:SAPLSDH4:0220/txtDDSHF4CTRL-MAXRECORDS", RESTRICOES + "txtDDSHF4CTRL-MAXRECORDS")
 MAXIMO_DE_RESULTADOS = "5000"
 
-LIMITE_DA_LS24 = 10  # acima disso, o estoque vem da LX02 numa consulta só
+LIMITE_DA_LS24 = 5  # acima disso, o estoque vem da LX02 numa consulta só
 FILTRO = "wnd[1]/usr/subSUB_CONFIGURATION:SAPLSALV_CUL_FILTER_CRITERIA:0600/"
 FILTRO_COLUNAS = FILTRO + "cntlCONTAINER1_FILT/shellcont/shell"
 FILTRO_ADICIONAR = FILTRO + "btnAPP_WL_SING"
