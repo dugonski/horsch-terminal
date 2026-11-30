@@ -40,7 +40,7 @@ class App:
         self.comandos += [
             Comando("login", "Abre o SAP e faz login com as credenciais salvas"),
             Comando("customizar", "Muda o estilo da logo: /customizar fill ou /customizar hollow"),
-            Comando("atualizar", "Baixa e instala a versão mais nova do app"),
+            Comando("atualizar", "Instala a versão mais nova (--dev: versão em teste · --main: volta à publicada)"),
             Comando("ajuda", "Mostra os comandos disponíveis"),
             Comando("diagnostico", "Testa a conexão com o SAP passo a passo"),
             Comando("limpar", "Limpa a tela"),
@@ -266,6 +266,12 @@ class App:
         """Separa por espaço, vírgula, ponto e vírgula ou quebra de linha. Com
         primeira_coluna, cada linha vira um item (só o primeiro valor dela, já que a
         vírgula pode ser decimal numa coluna de preço ao lado)."""
+        if getattr(self.ativa, "TEXTO_LIVRE", False):
+            # Cada linha é um item inteiro, com espaços (ex.: uma busca como "*cabo ext*").
+            for linha in texto.splitlines():
+                if linha.strip() and linha.strip() not in self.itens:
+                    self.itens.append(linha.strip())
+            return
         if primeira_coluna:
             for linha in texto.splitlines():
                 valores = re.split(r"[\s;]+", linha.strip())
@@ -311,7 +317,7 @@ class App:
         elif nome == "customizar":
             self.customizar(partes[1].strip().lower() if len(partes) > 1 else "")
         elif nome == "atualizar":
-            self.atualizar()
+            self.atualizar(partes[1] if len(partes) > 1 else "")
         elif nome == "diagnostico":
             self.diagnosticar()
         elif nome == "limpar":
@@ -343,22 +349,33 @@ class App:
             self.tela.imprimir(("  Não foi possível salvar a preferência; ela vale só até fechar o app.", FRACO))
             self.tela.imprimir()
 
-    def atualizar(self):
-        self.mostrar_andamento("Procurando versão nova no GitHub...", cancelavel=False)
+    def atualizar(self, argumentos=""):
+        """/atualizar: instala a versão da main se for mais nova.
+        /atualizar --dev: instala a versão em teste da branch dev, seja qual for o número.
+        /atualizar --main: volta para a versão da main, mesmo que ela seja mais antiga."""
+        opcoes = argumentos.lower().split()
+        ramo = "dev" if "--dev" in opcoes else atualizador.RAMO
+        forcar = "--dev" in opcoes or "--main" in opcoes
+        nome = "da branch %s" % ramo if forcar else "mais nova"
+        self.mostrar_andamento("Procurando a versão %s no GitHub..." % nome, cancelavel=False)
         try:
-            publicada = atualizador.versao_publicada()
-            if not atualizador.mais_nova(publicada, self.versao_numero):
+            publicada = atualizador.versao_publicada(ramo)
+            if not forcar and not atualizador.mais_nova(publicada, self.versao_numero):
                 self.tela.imprimir(("  √ ", BOM), "Você já está na versão mais nova", ("  v" + self.versao_numero, FRACO))
                 self.tela.imprimir()
                 return
-            self.mostrar_andamento("Baixando a v%s..." % publicada, cancelavel=False)
-            trocados, lancador_mudou = atualizador.instalar(self.raiz, self.versao_numero)
+            self.mostrar_andamento("Baixando a v%s (%s)..." % (publicada, ramo), cancelavel=False)
+            trocados, lancador_mudou = atualizador.instalar(self.raiz, self.versao_numero, ramo)
         except atualizador.ErroAtualizacao as erro:
             self.tela.imprimir(("  × %s" % erro, RUIM))
             self.tela.imprimir()
             return
+        if not trocados:
+            self.tela.imprimir(("  √ ", BOM), "Você já está com a versão %s" % nome, ("  v" + self.versao_numero, FRACO))
+            self.tela.imprimir()
+            return
         self.tela.imprimir(("  √ ", BOM), "Atualizado da v%s para a v%s" % (self.versao_numero, publicada),
-                           ("  %d arquivos" % len(trocados), FRACO))
+                           ("  branch %s · %d arquivos" % (ramo, len(trocados)), FRACO))
         self.tela.imprimir(("  Feche e abra o app de novo para usar a versão nova.", TITULO))
         if lancador_mudou:
             self.tela.imprimir(("  O atalho horsch-terminal.cmd também mudou e não pode ser trocado com o app aberto:", FRACO))
@@ -415,11 +432,15 @@ class App:
 
         da_planilha = self.planilha
         origem = " · " + os.path.basename(da_planilha[0]) if da_planilha else ""
-        self.tela.imprimir(("  " + macro.TITULO, TITULO), (" · %d %s%s" % (total, macro.ROTULO, origem), FRACO))
+        rotulo = getattr(macro, "ROTULO_SINGULAR", macro.ROTULO) if total == 1 else macro.ROTULO
+        self.tela.imprimir(("  " + macro.TITULO, TITULO), (" · %d %s%s" % (total, rotulo, origem), FRACO))
         self.mostrar_andamento("Conectando ao SAP...")
         # inicio() pode devolver outra sessão (uma janela nova) para os itens rodarem nela;
         # fim() roda sempre que inicio() deu certo, mesmo com falha ou cancelamento.
         sessao, preparada, aviso_do_fim = None, False, None
+        # Macros demoradas podem mostrar o andamento e checar o Esc no meio de um item.
+        macro.andamento = lambda texto: self.mostrar_andamento(texto)
+        macro.cancelado = self.pediu_cancelamento
         try:
             sessao = sap.conectar()
             if hasattr(macro, "inicio"):
@@ -499,8 +520,12 @@ class App:
         # concluir() recebe as linhas da lista e o que por_item devolveu para cada item.
         elif preparada and resultados and hasattr(macro, "concluir"):
             try:
+                # Cada linha é um texto (sai em destaque) ou uma lista de trechos (texto, cor).
                 for linha in macro.concluir(linhas, resultados) or []:
-                    self.tela.imprimir(("  " + linha, TITULO))
+                    if isinstance(linha, str):
+                        self.tela.imprimir(("  " + linha, TITULO))
+                    else:
+                        self.tela.imprimir(*linha)
             except Exception as erro:
                 self.tela.imprimir(("  × Ao concluir: %s" % erro, RUIM))
         if erro_geral is not None:

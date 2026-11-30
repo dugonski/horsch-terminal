@@ -15,9 +15,10 @@ basta ter o Python 3.8 ou mais novo.
 |----------------|------------------------------------------------------------------|
 | `/pdfs`        | Abre no navegador o PDF de cada part number (MD04, centro 8500)  |
 | `/precos`      | Preço do pedido de compra mais recente de cada part number (ME2M, centro 8500) |
+| `/estoque`     | Procura materiais pelo texto breve (ex.: `*dt(2)*`) e mostra o estoque disponível |
 | `/login`       | Abre o SAP e faz login com as credenciais salvas                 |
 | `/customizar`  | Muda o estilo da logo: `/customizar fill` ou `/customizar hollow` |
-| `/atualizar`   | Baixa e instala a versão mais nova do app                        |
+| `/atualizar`   | Instala a versão mais nova (`--dev`: versão em teste; `--main`: volta à publicada) |
 | `/ajuda`       | Mostra os comandos                                               |
 | `/diagnostico` | Testa a conexão com o SAP passo a passo                          |
 | `/limpar`      | Limpa a tela                                                     |
@@ -101,6 +102,28 @@ Formato esperado, na primeira aba:
 
 O `/pdfs` também aceita uma planilha, lendo os part numbers da coluna A.
 
+## Estoque por texto breve (`/estoque`)
+
+Procura materiais pelo texto breve e mostra o estoque disponível de cada um:
+
+    /estoque *dt(2)*
+
+1. Na LS24, abre a busca de material (F4) e pesquisa o texto com curingas (`*`).
+   Sem asteriscos, o app procura o texto em qualquer parte: `cabo ext` vira `*cabo ext*`.
+2. Fica só com os resultados em português.
+3. Busca o **estoque disponível**:
+   - **até 5 materiais**: na LS24, um material por vez;
+   - **mais de 5**: direto na LX02, numa consulta só, filtrada pelo mesmo texto
+     breve, sem ler a lista da busca (o número de entradas vem do título da janela).
+     Posições **PERDA** não contam. Se a LX02 falhar, o app avisa e usa a LS24.
+
+O resultado mostra só os materiais com estoque, diz qual método foi usado e quanto
+tempo levou, e é copiado para o Ctrl+V (material, texto breve e quantidade, um por
+linha). Roda numa janela nova do SAP, fechada no
+fim, e Esc interrompe entre um material e outro na LS24.
+
+A LS24 e a LX02 usam o depósito e o centro que já vêm preenchidos no seu SAP.
+
 ## Login automático
 
 O comando `/login` abre o SAP Logon (se estiver fechado), abre a conexão e entra
@@ -139,8 +162,15 @@ de fechar o app.
 
 ## Atualização
 
-`/atualizar` compara a sua versão com a publicada no GitHub e, se houver uma mais
-nova, baixa e troca os arquivos do app. Depois, feche e abra o app de novo.
+`/atualizar` compara a sua versão com a publicada no GitHub (branch `main`) e, se
+houver uma mais nova, baixa e troca os arquivos do app. Depois, feche e abra o app
+de novo.
+
+- `/atualizar --dev` instala a versão em teste, da branch `dev`, mesmo que o número
+  da versão seja igual ou menor que o seu.
+- `/atualizar --main` volta para a versão publicada, mesmo que ela seja mais antiga
+  que a da `dev`. Arquivos que só existiam na `dev` (ex.: uma macro nova) continuam
+  na pasta, porque o app nunca apaga arquivos.
 
 - As suas configurações e as macros que você criou em `macros` não são tocadas.
 - Antes de trocar, uma cópia de cada arquivo fica em
