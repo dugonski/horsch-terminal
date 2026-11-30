@@ -9,9 +9,9 @@ import zipfile
 from .credenciais import PASTA
 
 REPOSITORIO = "dugonski/Horsch-terminal"
-RAMO = "main"
-URL_VERSAO = "https://raw.githubusercontent.com/%s/%s/main.py" % (REPOSITORIO, RAMO)
-URL_PACOTE = "https://codeload.github.com/%s/zip/refs/heads/%s" % (REPOSITORIO, RAMO)
+RAMO = "main"  # versão publicada; "dev" é a versão em teste (/atualizar --dev)
+URL_VERSAO = "https://raw.githubusercontent.com/%s/{ramo}/main.py" % REPOSITORIO
+URL_PACOTE = "https://codeload.github.com/%s/zip/refs/heads/{ramo}" % REPOSITORIO
 
 # O atalho está rodando enquanto o app está aberto; trocar um .cmd durante a execução
 # confunde o Windows, então ele nunca é trocado pelo /atualizar.
@@ -62,8 +62,8 @@ def versao_do_codigo(texto):
     return encontrada.group(1) if encontrada else None
 
 
-def versao_publicada():
-    versao = versao_do_codigo(_baixar(URL_VERSAO).decode("utf-8", "replace"))
+def versao_publicada(ramo=RAMO):
+    versao = versao_do_codigo(_baixar(URL_VERSAO.format(ramo=ramo)).decode("utf-8", "replace"))
     if not versao:
         raise ErroAtualizacao("não foi possível ler a versão publicada no GitHub")
     return versao
@@ -73,7 +73,7 @@ def mais_nova(publicada, local):
     return _ordem(publicada) > _ordem(local)
 
 
-def instalar(raiz, versao_local):
+def instalar(raiz, versao_local, ramo=RAMO):
     """Baixa a versão publicada e troca os arquivos que mudaram.
 
     Devolve (arquivos_trocados, lancador_mudou). Antes de trocar, guarda uma cópia
@@ -81,7 +81,7 @@ def instalar(raiz, versao_local):
     são todos gravados primeiro e só depois colocados no lugar, para uma falha no
     meio não deixar o app com metade dos arquivos de cada versão."""
     try:
-        pacote = zipfile.ZipFile(io.BytesIO(_baixar(URL_PACOTE)))
+        pacote = zipfile.ZipFile(io.BytesIO(_baixar(URL_PACOTE.format(ramo=ramo))))
     except zipfile.BadZipFile:
         raise ErroAtualizacao("o arquivo baixado do GitHub está corrompido")
 

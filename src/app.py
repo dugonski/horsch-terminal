@@ -40,7 +40,7 @@ class App:
         self.comandos += [
             Comando("login", "Abre o SAP e faz login com as credenciais salvas"),
             Comando("customizar", "Muda o estilo da logo: /customizar fill ou /customizar hollow"),
-            Comando("atualizar", "Baixa e instala a versão mais nova do app"),
+            Comando("atualizar", "Instala a versão mais nova (--dev: versão em teste · --main: volta à publicada)"),
             Comando("ajuda", "Mostra os comandos disponíveis"),
             Comando("diagnostico", "Testa a conexão com o SAP passo a passo"),
             Comando("limpar", "Limpa a tela"),
@@ -317,7 +317,7 @@ class App:
         elif nome == "customizar":
             self.customizar(partes[1].strip().lower() if len(partes) > 1 else "")
         elif nome == "atualizar":
-            self.atualizar()
+            self.atualizar(partes[1] if len(partes) > 1 else "")
         elif nome == "diagnostico":
             self.diagnosticar()
         elif nome == "limpar":
@@ -349,22 +349,33 @@ class App:
             self.tela.imprimir(("  Não foi possível salvar a preferência; ela vale só até fechar o app.", FRACO))
             self.tela.imprimir()
 
-    def atualizar(self):
-        self.mostrar_andamento("Procurando versão nova no GitHub...", cancelavel=False)
+    def atualizar(self, argumentos=""):
+        """/atualizar: instala a versão da main se for mais nova.
+        /atualizar --dev: instala a versão em teste da branch dev, seja qual for o número.
+        /atualizar --main: volta para a versão da main, mesmo que ela seja mais antiga."""
+        opcoes = argumentos.lower().split()
+        ramo = "dev" if "--dev" in opcoes else atualizador.RAMO
+        forcar = "--dev" in opcoes or "--main" in opcoes
+        nome = "da branch %s" % ramo if forcar else "mais nova"
+        self.mostrar_andamento("Procurando a versão %s no GitHub..." % nome, cancelavel=False)
         try:
-            publicada = atualizador.versao_publicada()
-            if not atualizador.mais_nova(publicada, self.versao_numero):
+            publicada = atualizador.versao_publicada(ramo)
+            if not forcar and not atualizador.mais_nova(publicada, self.versao_numero):
                 self.tela.imprimir(("  √ ", BOM), "Você já está na versão mais nova", ("  v" + self.versao_numero, FRACO))
                 self.tela.imprimir()
                 return
-            self.mostrar_andamento("Baixando a v%s..." % publicada, cancelavel=False)
-            trocados, lancador_mudou = atualizador.instalar(self.raiz, self.versao_numero)
+            self.mostrar_andamento("Baixando a v%s (%s)..." % (publicada, ramo), cancelavel=False)
+            trocados, lancador_mudou = atualizador.instalar(self.raiz, self.versao_numero, ramo)
         except atualizador.ErroAtualizacao as erro:
             self.tela.imprimir(("  × %s" % erro, RUIM))
             self.tela.imprimir()
             return
+        if not trocados:
+            self.tela.imprimir(("  √ ", BOM), "Você já está com a versão %s" % nome, ("  v" + self.versao_numero, FRACO))
+            self.tela.imprimir()
+            return
         self.tela.imprimir(("  √ ", BOM), "Atualizado da v%s para a v%s" % (self.versao_numero, publicada),
-                           ("  %d arquivos" % len(trocados), FRACO))
+                           ("  branch %s · %d arquivos" % (ramo, len(trocados)), FRACO))
         self.tela.imprimir(("  Feche e abra o app de novo para usar a versão nova.", TITULO))
         if lancador_mudou:
             self.tela.imprimir(("  O atalho horsch-terminal.cmd também mudou e não pode ser trocado com o app aberto:", FRACO))
