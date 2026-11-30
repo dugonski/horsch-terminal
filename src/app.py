@@ -139,6 +139,13 @@ class App:
             return True
         return False
 
+    def comando_digitado(self):
+        """O comando cujo nome já foi digitado por inteiro, seguido de espaço e argumentos."""
+        if self.ativa or not self.texto.startswith("/") or not re.search(r"\s", self.texto):
+            return None
+        nome = self.texto[1:].split(None, 1)[0].lower() if self.texto[1:].strip() else ""
+        return next((comando for comando in self.comandos if comando.nome == nome), None)
+
     def sugestoes(self):
         if self.pos_historico is not None:
             return []  # navegando pelo histórico: as setas continuam no histórico
@@ -567,7 +574,11 @@ class App:
                 dica = "  Enter com a linha vazia executa · Esc cancela"
             linhas.append([(dica, FRACO)])
         elif not sugestoes:
-            linhas.append([("  / para comandos · Ctrl+C para sair", FRACO)])
+            atual = self.comando_digitado()
+            if atual:  # já com argumentos: continua mostrando para que serve o comando
+                linhas.append([("  /" + atual.nome.ljust(self.coluna), DESTAQUE), "  " + atual.descricao])
+            else:
+                linhas.append([("  / para comandos · Ctrl+C para sair", FRACO)])
         for indice, comando in enumerate(sugestoes):
             nome = "  /" + comando.nome.ljust(self.coluna) + "  "
             if indice == min(self.escolhida, len(sugestoes) - 1):
