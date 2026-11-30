@@ -378,6 +378,13 @@ class Sessao:
         """session.findById(id).Selected = True (opções e caixas de seleção)"""
         self._elemento(id_).atribuir("Selected", True)
 
+    def titulo(self, janela="wnd[1]"):
+        """Título de uma janela (ex.: "... Nº do material 20 Entradas" na busca F4)."""
+        try:
+            return str(self._elemento(janela).chamar("Text") or "")
+        except ErroSap:
+            return ""
+
     def definir(self, id_, propriedade, valor):
         """session.findById(id).<propriedade> = valor (ex.: currentCellRow de uma grade)"""
         self._elemento(id_).atribuir(propriedade, valor)
@@ -674,6 +681,12 @@ class SessaoSimulada:
     def definir(self, id_, propriedade, valor):
         pass
 
+    def titulo(self, janela="wnd[1]"):
+        if janela == "wnd[1]" and self._popup == "lista":
+            achados = [item for item in self.CATALOGO if fnmatch.fnmatch(item[0].lower(), self._padrao.lower())]
+            return "H4P(1)/100 Nº do material %d Entradas" % len(achados)
+        return "Restringir área de valores"
+
     def grade_em(self, id_):
         return GradeDeColunasSimulada()
 
@@ -703,6 +716,7 @@ class SessaoSimulada:
 
     def linhas_da_lista(self, base="wnd[0]/usr"):
         time.sleep(0.05)
+        self.leituras_de_lista = getattr(self, "leituras_de_lista", 0) + 1
         if base.startswith("wnd[1]"):
             if self._popup != "lista":
                 return []
