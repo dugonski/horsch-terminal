@@ -113,12 +113,13 @@ Procura materiais pelo texto breve e mostra o estoque disponível de cada um:
 2. Fica só com os resultados em português.
 3. Busca o **estoque disponível**:
    - **até 5 materiais**: na LS24, um material por vez;
-   - **mais de 5**: na LX02, numa consulta só, filtrada pelo mesmo texto breve.
+   - **mais de 5**: direto na LX02, numa consulta só, filtrada pelo mesmo texto
+     breve, sem ler a lista da busca (o número de entradas vem do título da janela).
      Posições **PERDA** não contam. Se a LX02 falhar, o app avisa e usa a LS24.
 
-O resultado lista primeiro os materiais com estoque e depois os sem estoque, diz
-qual método foi usado e quanto tempo levou, e é copiado para o Ctrl+V (material,
-texto breve e quantidade, um por linha). Roda numa janela nova do SAP, fechada no
+O resultado mostra só os materiais com estoque, diz qual método foi usado e quanto
+tempo levou, e é copiado para o Ctrl+V (material, texto breve e quantidade, um por
+linha). Roda numa janela nova do SAP, fechada no
 fim, e Esc interrompe entre um material e outro na LS24.
 
 A LS24 e a LX02 usam o depósito e o centro que já vêm preenchidos no seu SAP.

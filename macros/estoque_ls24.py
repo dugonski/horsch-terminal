@@ -2,12 +2,13 @@
 
 1. Na LS24, abre a busca de material (F4) e pesquisa o texto breve com curingas.
 2. Fica só com os resultados em português.
-3. Estoque disponível de cada material encontrado:
+3. Estoque disponível:
    - até 5 materiais: consulta a LS24 de um por um;
-   - mais de 5: uma consulta só na LX02, filtrada pelo mesmo texto (posições PERDA
-     não contam). Se a LX02 falhar, volta para a LS24.
-No fim, mostra todos os encontrados (primeiro os que têm estoque) e copia a lista
-para o Ctrl+V: material, texto breve e quantidade, um por linha.
+   - mais de 5: vai direto para a LX02, sem ler a lista da busca, e faz uma consulta
+     só, filtrada pelo mesmo texto (posições PERDA não contam). Se a LX02 falhar,
+     volta para a LS24.
+No fim, mostra só os materiais com estoque e copia a lista para o Ctrl+V:
+material, texto breve e quantidade, um por linha.
 """
 import re
 import time
@@ -46,6 +47,7 @@ COLUNAS_LX02 = {
     "material": (("MATNR",), ("material",)),
     "quantidade": (("VERME",), ("estq.dispon.", "estoque disponivel")),
     "unidade": (("MEINS",), ("umb",)),
+    "texto": (("MAKTX",), ("texto breve material", "texto breve")),
 }
 
 # O app troca estas duas antes de rodar: andamento na tela e Esc para cancelar.
@@ -64,22 +66,25 @@ def fim(sap):
 
 def por_item(sap, busca):
     padrao = busca if "*" in busca else "*%s*" % busca
+    inicio = time.monotonic()
     andamento("Procurando %s..." % padrao)
-    materiais = _procurar(sap, padrao)
-    if not materiais:
+    entradas, materiais = _procurar(sap, padrao)
+    if not entradas and not materiais:
         raise ErroSap("nenhum material com o texto %s em %s" % (padrao, IDIOMA))
 
-    inicio = time.monotonic()
     aviso = ""
-    if len(materiais) > LIMITE_DA_LS24:
+    if materiais is None:  # passou do limite: a lista da busca nem foi lida
         andamento("Consultando o estoque na LX02...")
         try:
-            estoques = estoques_lx02(sap, padrao)
-            itens = [Item(material, texto, *estoques.get(_chave(material), (0.0, ""))) for material, texto in materiais]
-            return Busca(padrao, itens, len(materiais), False, "LX02", time.monotonic() - inicio)
+            itens = estoques_lx02(sap, padrao)
+            return Busca(padrao, itens, None, False, "LX02", time.monotonic() - inicio)
         except ErroSap as erro:
             _fechar_janelas(sap)
             aviso = "LX02 falhou (%s); usada a LS24" % erro
+            andamento("Lendo a lista da busca...")
+            _, materiais = _procurar(sap, padrao, ler_tudo=True)
+    if not materiais:
+        raise ErroSap("nenhum material com o texto %s em %s" % (padrao, IDIOMA))
 
     itens, interrompida = [], False
     for posicao, (material, texto) in enumerate(materiais, 1):
@@ -99,7 +104,9 @@ def por_item(sap, busca):
 # Busca pelo texto breve (F4 do campo Material da LS24)
 # ---------------------------------------------------------------------------
 
-def _procurar(sap, padrao):
+def _procurar(sap, padrao, ler_tudo=False):
+    """(entradas, materiais). Se a busca tiver mais entradas que o limite da LS24,
+    devolve materiais=None sem ler a lista, que pode ter milhares de linhas."""
     sap.texto("wnd[0]/tbar[0]/okcd", "/nls24")
     sap.tecla("wnd[0]", 0)
     sap.texto(CAMPO_MATERIAL, "")
@@ -114,10 +121,24 @@ def _procurar(sap, padrao):
                 break
         sap.texto(CAMPO_TEXTO_BREVE, padrao)
         sap.clicar("wnd[1]/tbar[0]/btn[0]")
-        linhas = sap.linhas_da_lista("wnd[1]/usr") if sap.existe("wnd[1]") else []
+        if not sap.existe("wnd[1]"):
+            return 0, []
+        entradas = _entradas(sap.titulo("wnd[1]"))
+        if entradas is not None and entradas > LIMITE_DA_LS24 and not ler_tudo:
+            return entradas, None
+        linhas = sap.linhas_da_lista("wnd[1]/usr")
     finally:
         _fechar_janela_de_busca(sap)
-    return ler_resultado_da_busca(linhas)
+    materiais = ler_resultado_da_busca(linhas)
+    if len(materiais) > LIMITE_DA_LS24 and not ler_tudo:
+        return len(materiais), None  # título sem o número: decide depois de ler
+    return len(materiais), materiais
+
+
+def _entradas(titulo):
+    """Número de entradas da busca, pelo título da janela ("... 20 Entradas")."""
+    achado = re.search(r"(\d[\d.]*)\s+(?:entradas?|entries|entry|ocorr)", titulo, re.I)
+    return int(achado.group(1).replace(".", "")) if achado else None
 
 
 def _fechar_janela_de_busca(sap):
@@ -225,8 +246,8 @@ def somar_estoque(linhas):
 # ---------------------------------------------------------------------------
 
 def estoques_lx02(sap, padrao):
-    """{material: (quantidade disponível, unidade)} dos materiais cujo texto breve
-    casa com o padrão, somando as posições de depósito (menos as ignoradas)."""
+    """[Item] dos materiais cujo texto breve casa com o padrão, com o estoque
+    disponível somado das posições de depósito (menos as ignoradas)."""
     sap.texto("wnd[0]/tbar[0]/okcd", "/nlx02")
     sap.tecla("wnd[0]", 0)
     sap.clicar("wnd[0]/tbar[1]/btn[8]")  # Executar
@@ -253,12 +274,13 @@ def estoques_lx02(sap, padrao):
         if any(ignorada in linha[colunas["posicao"]].upper() for ignorada in POSICOES_IGNORADAS):
             continue
         quantidade = numero(linha[colunas["quantidade"]], SEPARADOR_DECIMAL)
-        material = _chave(linha[colunas["material"]])
+        material = linha[colunas["material"]].strip()
         if quantidade is None or not material:
             continue  # linhas de subtotal
-        atual, unidade = estoques.get(material, (0.0, ""))
-        estoques[material] = (atual + quantidade, unidade or linha[colunas["unidade"]])
-    return estoques
+        item = estoques.setdefault(_chave(material), Item(material, " ".join(linha[colunas["texto"]].split()), 0.0, ""))
+        item.quantidade += quantidade
+        item.unidade = item.unidade or linha[colunas["unidade"]]
+    return sorted(estoques.values(), key=lambda item: (item.texto, item.material))
 
 
 def _linha_do_texto_breve(lista):
@@ -320,8 +342,9 @@ class Busca:
         return [item for item in self.itens if item.quantidade]
 
     def __str__(self):
-        texto = "%d %s · %d com estoque" % (self.encontrados, "encontrado" if self.encontrados == 1 else "encontrados",
-                                           len(self.com_estoque))
+        texto = "%d com estoque" % len(self.com_estoque)
+        if self.encontrados is not None:
+            texto = "%d %s · %s" % (self.encontrados, "encontrado" if self.encontrados == 1 else "encontrados", texto)
         if self.interrompida:
             texto += " · interrompido em %d de %d" % (len(self.itens), self.encontrados)
         if self.metodo:
@@ -330,7 +353,7 @@ class Busca:
 
 
 def concluir(linhas, resultados):
-    """Tabela com todos os encontrados (primeiro os com estoque) e cópia para o Ctrl+V."""
+    """Tabela dos materiais com estoque (e dos que deram erro) e cópia para o Ctrl+V."""
     from src import area_de_transferencia
 
     saida, copia = [], []
@@ -339,7 +362,9 @@ def concluir(linhas, resultados):
             continue
         if busca.aviso:
             saida.append([("    " + busca.aviso, FRACO)])
-        itens = busca.com_estoque + [item for item in busca.itens if not item.quantidade]
+        itens = busca.com_estoque + [item for item in busca.itens if item.erro]
+        if not itens:
+            continue
         largura_material = max(len(item.material) for item in itens)
         largura_texto = min(40, max(len(item.texto) for item in itens))
         largura_numero = max(len(item.quantidade_texto()) for item in itens)
@@ -348,11 +373,9 @@ def concluir(linhas, resultados):
             colunas = "%s  %s" % (item.material.ljust(largura_material), texto.ljust(largura_texto))
             if item.erro:
                 saida.append([("    × ", RUIM), (colunas + "  " + item.erro, RUIM)])
-            elif item.quantidade:
-                saida.append([("    √ ", BOM), colunas + "  ", (item.quantidade_texto().rjust(largura_numero) + " " + item.unidade, BOM)])
             else:
-                saida.append([("    · ", FRACO), (colunas + "  " + "0".rjust(largura_numero), FRACO)])
-            copia.append("%s\t%s\t%s" % (item.material, item.texto, "" if item.erro else item.quantidade_texto()))
+                saida.append([("    √ ", BOM), colunas + "  ", (item.quantidade_texto().rjust(largura_numero) + " " + item.unidade, BOM)])
+                copia.append("%s\t%s\t%s" % (item.material, item.texto, item.quantidade_texto()))
     if copia and area_de_transferencia.copiar("\n".join(copia)):
         saida.append("Conteúdo copiado para o Ctrl+V")
     return saida
