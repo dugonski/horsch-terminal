@@ -1,84 +1,120 @@
 # Horsch Terminal
 
-App de terminal para Windows que executa macros do SAP. É feito em Python e usa
-só a biblioteca padrão: não tem `.exe` e não precisa instalar nenhum pacote,
-basta ter o Python 3.8 ou mais novo.
+Terminal para Windows que automatiza tarefas repetitivas no SAP: abrir PDFs de
+part numbers, buscar preços de compra, conferir estoque e fazer login. Você digita
+um comando, cola uma lista ou aponta uma planilha, e o app faz o trabalho no SAP
+numa janela separada, sem atrapalhar a que você está usando.
 
-## Uso
+- **Sem instalar nada**: é feito em Python e usa só o que já vem com ele. Não tem
+  `.exe` e não precisa de pacotes extras.
+- **Não interrompe o seu trabalho**: as macros abrem uma janela nova do SAP e a
+  fecham no fim.
+- **Resultados prontos para colar**: o que sai pode ir direto para o Excel ou o
+  Google Sheets com Ctrl+V, ou ser gravado numa planilha `.xlsx`.
 
-1. Copie a pasta inteira (`horsch-terminal.cmd`, `main.py`, `src` e `macros`) para o computador.
-2. Abra o SAP e faça login.
-3. Dê dois cliques em `horsch-terminal.cmd`, ou rode `python main.py` dentro da pasta.
-4. Digite `/` para ver os comandos.
+## Sumário
 
-| Comando        | O que faz                                                        |
-|----------------|------------------------------------------------------------------|
-| `/pdfs`        | Abre no navegador o PDF de cada part number (MD04, centro 8500)  |
+- [Instalação](#instalação)
+- [Como usar](#como-usar)
+- [Comandos](#comandos)
+- [PDFs da MD04 (`/pdfs`)](#pdfs-da-md04-pdfs)
+- [Preços de compra (`/precos`)](#preços-de-compra-precos)
+- [Estoque por texto breve (`/estoque`)](#estoque-por-texto-breve-estoque)
+- [Login automático (`/login`)](#login-automático-login)
+- [Atualização (`/atualizar`)](#atualização-atualizar)
+- [Arquivos do usuário](#arquivos-do-usuário)
+- [Problemas comuns](#problemas-comuns)
+- [Desenvolvimento](#desenvolvimento)
+
+## Instalação
+
+**Requisitos**
+
+- Windows com Python 3.8 ou mais novo.
+- SAP GUI com o **SAP GUI Scripting** habilitado (o mesmo exigido pelas macros VBA).
+
+**Passos**
+
+1. Baixe o `horsch-terminal.zip` da versão mais recente em
+   [Releases](../../releases). Os arquivos "Source code" de cada Release são uma
+   cópia do repositório e não são necessários.
+2. Extraia a pasta, mantendo juntos `horsch-terminal.cmd`, `main.py`, `src` e `macros`.
+3. Dê dois cliques em `horsch-terminal.cmd` (ou rode `python main.py` dentro da pasta).
+
+Depois disso, as próximas versões chegam pelo próprio app, com `/atualizar`.
+
+**Dica:** para o SAP não perguntar "Um script está tentando acessar o SAP GUI" a
+cada uso, desmarque as duas opções de notificação em Opções do SAP GUI >
+Acessibilidade e Scripting > Scripting.
+
+## Como usar
+
+1. Abra o SAP e faça login (ou use [`/login`](#login-automático-login)).
+2. No terminal, digite `/` para ver os comandos. As setas escolhem, Tab completa e
+   Enter executa.
+3. Nas macros que recebem uma lista, cole os itens (um por linha, ou separados por
+   espaço, vírgula ou ponto e vírgula), tecle Enter e depois Enter de novo com a
+   linha vazia. Também dá para passar a lista junto do comando: `/pdfs 60103019 60217124`.
+
+Outras teclas:
+
+- **Esc** cancela a lista que está sendo digitada, ou interrompe uma macro entre um item e outro.
+- **Seta para cima/baixo**, com a caixa vazia, percorre os comandos anteriores.
+- **Ctrl+C** fecha o app.
+
+Para testar sem SAP, abra com `python main.py --simular`.
+
+## Comandos
+
+| Comando        | O que faz |
+|----------------|-----------|
+| `/pdfs`        | Abre no navegador o PDF de cada part number (MD04, centro 8500) |
 | `/precos`      | Preço do pedido de compra mais recente de cada part number (ME2M, centro 8500) |
 | `/estoque`     | Procura materiais pelo texto breve (ex.: `*dt(2)*`) e mostra o estoque disponível |
-| `/login`       | Abre o SAP e faz login com as credenciais salvas                 |
-| `/customizar`  | Muda o estilo da logo: `/customizar fill` ou `/customizar hollow` |
+| `/login`       | Abre o SAP e faz login com as credenciais salvas |
 | `/atualizar`   | Instala a versão mais nova (`--dev`: versão em teste; `--main`: volta à publicada) |
-| `/ajuda`       | Mostra os comandos                                               |
-| `/diagnostico` | Testa a conexão com o SAP passo a passo                          |
-| `/limpar`      | Limpa a tela                                                     |
-| `/sair`        | Fecha o app                                                      |
+| `/customizar`  | Muda o estilo da logo: `/customizar fill` ou `/customizar hollow` |
+| `/diagnostico` | Testa a conexão com o SAP passo a passo |
+| `/ajuda`       | Mostra os comandos |
+| `/limpar`      | Limpa a tela |
+| `/sair`        | Fecha o app |
 
-Em `/pdfs`, cole a lista de part numbers (um por linha, ou separados por espaço,
-vírgula ou ponto e vírgula), tecle Enter e depois Enter de novo com a linha vazia
-para executar. Também dá para passar direto: `/pdfs 12345 67890`.
+## PDFs da MD04 (`/pdfs`)
 
-O `/pdfs` abre a MD04 numa janela nova do SAP (como digitar `/omd04`) e roda
-todos os part numbers nela, sem mexer na janela em que você está trabalhando. No
-fim, mesmo se algum item falhar ou você cancelar, essa janela nova é fechada.
+Abre no navegador o PDF de cada part number, pela MD04 do centro 8500.
 
-O SAP GUI Scripting precisa estar habilitado, como já é exigido pelas macros VBA.
-Se a conexão com o SAP falhar, rode `/diagnostico` para ver em que passo.
+    /pdfs 60103019 60217124
 
-Para testar sem SAP, rode `python main.py --simular` (qualquer item contendo
-"erro" falha).
+Roda todos os part numbers numa janela nova do SAP (como `/omd04`) e fecha essa
+janela no fim, mesmo se algum item falhar ou você cancelar. Também aceita uma
+planilha `.xlsx`, lendo os part numbers da coluna A.
 
-## Preços (`/precos`)
+## Preços de compra (`/precos`)
 
 Busca na ME2M o preço do pedido de compra mais recente de cada part number, lendo
-a lista direto da tela do SAP (sem exportar para planilha). Roda numa janela nova
-do SAP, que é fechada no fim.
+a lista direto da tela do SAP, sem exportar planilha.
 
-- Faz **uma consulta só** com todos os part numbers (seleção múltipla da ME2M). Para
-  isso, a lista precisa mostrar a coluna **Material**. Se o seu layout não tiver
-  essa coluna, o app avisa e consulta um part number por vez, o que funciona igual,
-  só mais devagar. Para ativar a consulta única, inclua a coluna Material no layout
-  da ME2M (Alterar layout, Ctrl+F8) e salve como layout padrão.
-- A seleção múltipla é preenchida pela área de transferência, que depois recebe os
-  preços.
-- O preço é dividido pela **unidade de preço**: 13,03 EUR por 100 vira 0,1303 EUR.
-- Só considera pedidos do **centro 8500**: o centro é preenchido na seleção da
-  ME2M e, por garantia, linhas de outros centros são descartadas pela coluna Cen.
-- "Mais recente" é o pedido com a **Data doc.** mais nova. O **texto breve** é o
-  desse mesmo pedido.
-- Itens com preço zero e linhas de subtotal são ignorados.
+- **Mais recente**: o pedido com a **Data doc.** mais nova. O texto breve mostrado
+  é o desse pedido.
+- **Unidade de preço**: o preço é dividido por ela (13,03 EUR por 100 vira 0,1303 EUR).
+- **Centro 8500**: preenchido na seleção da ME2M e conferido pela coluna Cen.
+- **Ignorados**: itens com preço zero e linhas de subtotal.
+- **Formato**: vírgula decimal e sem separador de milhar, como o Excel e o Sheets
+  em português leem.
 
-Para usar com o Excel ou o Google Sheets:
+### Com o Excel ou o Google Sheets (copiar e colar)
 
-1. Selecione a coluna de part numbers (pode incluir a coluna de preço ao lado) e
-   copie com Ctrl+C.
-2. No terminal, digite `/precos`, cole e tecle Enter duas vezes.
-3. No fim aparece "Conteúdo copiado para o Ctrl+V": preço e texto breve já estão
-   copiados, um part number por linha e na mesma ordem da lista. Clique na primeira célula da coluna de preço e cole com
-   Ctrl+V: o preço fica nessa coluna e o texto breve na seguinte. Linhas vazias ou
-   sem pedido ficam em branco, então o alinhamento se mantém.
-
-Também dá para passar direto: `/precos 60103019 60217124`. Os números saem com
-vírgula decimal e sem separador de milhar, como o Excel e o Sheets em português leem.
+1. Selecione a coluna de part numbers (pode incluir colunas ao lado) e copie.
+2. No terminal: `/precos`, cole e tecle Enter duas vezes.
+3. Quando aparecer "Conteúdo copiado para o Ctrl+V", clique na primeira célula da
+   coluna de preço e cole. O preço fica nessa coluna e o texto breve na seguinte,
+   na mesma ordem da lista; linhas vazias ou sem pedido ficam em branco.
 
 ### Com uma planilha `.xlsx`
 
-Passe o caminho do arquivo (ou arraste o arquivo para o terminal depois de digitar
-`/precos`):
-
     /precos C:\Users\voce\Documents\precos.xlsx
 
-Formato esperado, na primeira aba:
+(ou digite `/precos` e arraste o arquivo para o terminal)
 
 | A          | B         | C     | D     |
 |------------|-----------|-------|-------|
@@ -86,55 +122,45 @@ Formato esperado, na primeira aba:
 | 60103019   |           |       |       |
 | 60217124   |           |       |       |
 
-- Os part numbers são lidos da **coluna A**, quantos houver. A linha 1 é tratada
-  como cabeçalho quando não tem números.
-- O app preenche **Descrição** (texto breve), **Preço** (unitário, já dividido pela
-  unidade de preço, gravado como número) e **Moeda**. As colunas são achadas pelo
-  cabeçalho; sem cabeçalho, usa B, C e D.
-- Se a linha 1 for cabeçalho, os títulos que faltarem (Descrição, Preço, Moeda) são
-  escritos com a mesma formatação da A1. Títulos que já existem não são trocados.
+- Os part numbers vêm da **coluna A** da primeira aba, quantos houver. A linha 1 é
+  tratada como cabeçalho quando não tem números.
+- O app preenche **Descrição**, **Preço** (unitário, gravado como número) e
+  **Moeda**. As colunas são achadas pelo cabeçalho; sem cabeçalho, usa B, C e D.
+  Títulos que faltarem na linha 1 são escritos com a formatação da A1.
 - Só essas células mudam: formatação, outras colunas e outras abas ficam como
   estavam. Linhas sem pedido não são alteradas.
-- **Feche o arquivo no Excel antes**; se ele estiver aberto, o app avisa antes de
-  consultar o SAP.
-- Com o Google Sheets: Arquivo > Fazer download > Microsoft Excel (.xlsx), rode o
-  `/precos` e importe o arquivo de volta.
+- **Feche o arquivo no Excel antes de rodar.** Com o Google Sheets, baixe como
+  `.xlsx` (Arquivo > Fazer download), rode o `/precos` e importe de volta.
 
-O `/pdfs` também aceita uma planilha, lendo os part numbers da coluna A.
+### Consulta única
+
+Com vários part numbers, o app faz **uma consulta só** na ME2M (seleção múltipla).
+Para isso, a lista da ME2M precisa ter a coluna **Material**: inclua-a no layout
+(Alterar layout, Ctrl+F8) e salve como layout padrão. Sem ela, o app avisa e
+consulta um part number por vez, com o mesmo resultado, só mais devagar.
 
 ## Estoque por texto breve (`/estoque`)
 
-Procura materiais pelo texto breve e mostra o estoque disponível de cada um:
+Procura materiais pelo texto breve e mostra o estoque disponível dos que têm estoque.
 
     /estoque *dt(2)*
 
-1. Na LS24, abre a busca de material (F4) e pesquisa o texto com curingas (`*`).
-   Sem asteriscos, o app procura o texto em qualquer parte: `cabo ext` vira `*cabo ext*`.
-2. Fica só com os resultados em português.
-3. Busca o **estoque disponível**:
-   - **até 5 materiais**: na LS24, um material por vez;
-   - **mais de 5**: direto na LX02, numa consulta só, filtrada pelo mesmo texto
-     breve, sem ler a lista da busca (o número de entradas vem do título da janela).
+1. Pesquisa o texto na busca de material (F4) da LS24, só em português. Sem
+   asteriscos, procura em qualquer parte: `cabo ext` vira `*cabo ext*`.
+2. Busca o **estoque disponível**:
+   - **até 5 materiais**: na LS24, um por vez;
+   - **mais de 5**: direto na LX02, numa consulta só filtrada pelo mesmo texto.
      Posições **PERDA** não contam. Se a LX02 falhar, o app avisa e usa a LS24.
-
-O resultado mostra só os materiais com estoque, diz qual método foi usado e quanto
-tempo levou, e é copiado para o Ctrl+V (material, texto breve e quantidade, um por
-linha). Roda numa janela nova do SAP, fechada no
-fim, e Esc interrompe entre um material e outro na LS24.
+3. Mostra só os materiais com estoque, com o método usado e o tempo que levou, e
+   copia para o Ctrl+V (material, texto breve e quantidade).
 
 A LS24 e a LX02 usam o depósito e o centro que já vêm preenchidos no seu SAP.
 
-## Login automático
+## Login automático (`/login`)
 
-O comando `/login` abre o SAP Logon (se estiver fechado), abre a conexão e entra
-com o seu usuário e senha. As credenciais ficam em um arquivo que **você cria à
-mão**, na sua pasta de usuário do Windows, fora da pasta do app:
-
-```
-C:\Users\SEU_USUARIO_DO_WINDOWS\.horsch-terminal\sap.ini
-```
-
-Conteúdo:
+Abre o SAP Logon (se estiver fechado), abre a conexão e entra com o seu usuário.
+As credenciais ficam num arquivo que **você cria à mão**, fora da pasta do app:
+`C:\Users\SEU_USUARIO_DO_WINDOWS\.horsch-terminal\sap.ini`
 
 ```ini
 [sap]
@@ -145,87 +171,114 @@ senha = SUA_SENHA
 idioma = PT
 ```
 
-`conexao`, `usuario` e `senha` são obrigatórios. Se o app não achar o SAP Logon
-sozinho, acrescente `saplogon = C:\caminho\para\saplogon.exe`.
+- `conexao`, `usuario` e `senha` são obrigatórios. O nome da conexão tem de ser
+  igual ao da lista do SAP Logon.
+- Se o app não achar o SAP Logon sozinho, acrescente `saplogon = C:\caminho\para\saplogon.exe`.
+- O app só lê esse arquivo: nunca grava nem mostra a senha. Mas ela fica em texto
+  puro: não copie o arquivo para pastas compartilhadas nem para o repositório.
 
-O app só lê esse arquivo: nunca grava, nunca mostra a senha na tela e não a envia
-a lugar nenhum além do campo de senha do SAP. A senha fica em texto puro, então
-quem tiver acesso ao seu usuário do Windows consegue ler; não copie esse arquivo
-para pastas compartilhadas nem para o repositório.
+## Atualização (`/atualizar`)
 
-## Histórico de comandos
+| Comando              | O que faz |
+|----------------------|-----------|
+| `/atualizar`         | Instala a versão publicada (branch `main`), se for mais nova que a sua |
+| `/atualizar --dev`   | Instala a versão em teste (branch `dev`), seja qual for o número |
+| `/atualizar --main`  | Volta para a versão publicada, mesmo que seja mais antiga |
 
-Com a caixa de entrada vazia, a seta para cima traz os comandos anteriores e a
-seta para baixo volta. Enter executa de novo. O histórico fica em
-`.horsch-terminal\historico.txt`, na sua pasta de usuário, e continua lá depois
-de fechar o app.
+Depois de atualizar, feche e abra o app de novo.
 
-## Atualização
-
-`/atualizar` compara a sua versão com a publicada no GitHub (branch `main`) e, se
-houver uma mais nova, baixa e troca os arquivos do app. Depois, feche e abra o app
-de novo.
-
-- `/atualizar --dev` instala a versão em teste, da branch `dev`, mesmo que o número
-  da versão seja igual ou menor que o seu.
-- `/atualizar --main` volta para a versão publicada, mesmo que ela seja mais antiga
-  que a da `dev`. Arquivos que só existiam na `dev` (ex.: uma macro nova) continuam
-  na pasta, porque o app nunca apaga arquivos.
-
-- As suas configurações e as macros que você criou em `macros` não são tocadas.
-- Antes de trocar, uma cópia de cada arquivo fica em
-  `.horsch-terminal\backup\v<versão anterior>`, na sua pasta de usuário.
+- Configurações, histórico e macros que você criou não são tocados, e o app nunca
+  apaga arquivos (o que só existia na `dev` continua na pasta ao voltar para a `main`).
+- Antes de trocar, cada arquivo é copiado para `.horsch-terminal\backup\v<versão anterior>`.
 - O atalho `horsch-terminal.cmd` não é trocado com o app aberto; se ele mudar, o
   app avisa para baixar o zip completo.
-- Precisa de acesso a `raw.githubusercontent.com` e `codeload.github.com`; se a
-  rede da empresa bloquear, o app mostra o erro e nada é alterado.
+- Precisa de acesso a `raw.githubusercontent.com` e `codeload.github.com`.
 
-## Aparência
+## Arquivos do usuário
 
-`/customizar fill` mostra a logo como um retângulo vermelho com letras brancas;
-`/customizar hollow` mostra só o contorno das letras em vermelho. A escolha fica
-salva em `.horsch-terminal\preferencias.ini`, na sua pasta de usuário.
+Ficam em `C:\Users\SEU_USUARIO_DO_WINDOWS\.horsch-terminal\`, fora da pasta do app,
+e por isso sobrevivem às atualizações:
 
-## Estrutura
+| Arquivo            | Para que serve |
+|--------------------|----------------|
+| `sap.ini`          | Credenciais do `/login` (criado por você) |
+| `preferencias.ini` | Estilo da logo escolhido em `/customizar` |
+| `historico.txt`    | Últimos 200 comandos, para as setas |
+| `backup\`          | Cópias dos arquivos trocados pelo `/atualizar` |
 
-- `main.py`: ponto de entrada.
-- `src/sap.py`: conexão com a sessão aberta do SAP GUI e login.
-- `src/credenciais.py`: leitura do arquivo de credenciais.
-- `src/logo.py`: desenho da logo no banner.
-- `src/preferencias.py`: estilo da logo escolhido em `/customizar`.
-- `src/historico.py`: histórico de comandos.
-- `src/atualizador.py`: comando `/atualizar`.
-- `src/area_de_transferencia.py`: copiar texto para o Ctrl+V.
-- `src/planilha.py`: leitura e preenchimento de `.xlsx`, sem bibliotecas externas.
-- `src/tela.py`: desenho da tela e leitura do teclado.
-- `src/app.py`: comandos, lista de itens e execução.
-- `macros/`: uma macro por arquivo.
+## Problemas comuns
 
-## Nova macro
+| Situação | O que fazer |
+|----------|-------------|
+| "SAP não encontrado" | Abra o SAP e faça login (ou use `/login`). Se continuar, rode `/diagnostico` e veja em que passo falha. |
+| "SAP GUI Scripting indisponível" | Peça à TI para habilitar o scripting no SAP GUI e no servidor. |
+| `/precos` consulta um por vez | Inclua a coluna Material no layout da ME2M (veja [Consulta única](#consulta-única)). |
+| "feche o arquivo no Excel" | A planilha está aberta; feche e rode de novo. |
+| Erro no `/atualizar` | A rede pode estar bloqueando o GitHub; baixe o zip pela página de Releases. |
+| "elemento ... não encontrado na tela do SAP" | A tela do SAP é diferente da esperada pela macro; mande um print da tela e a mensagem. |
 
-Cada arquivo `.py` dentro de `macros` é uma macro e aparece sozinho na lista de
-comandos. Copie `macros/pdfs_md04.py`, troque o `COMANDO` e escreva os passos em
-`por_item`. Os passos gravados pelo SAP em VBA viram:
+## Desenvolvimento
 
-| VBA                                         | Aqui                          |
-|---------------------------------------------|-------------------------------|
-| `session.findById(id).Text = valor`         | `sap.texto(id, valor)`        |
-| `session.findById(janela).sendVKey n`       | `sap.tecla(janela, n)`        |
-| `session.findById(id).press`                | `sap.clicar(id)`              |
-| `session.findById(id).pressButton botao`    | `sap.botao(id, botao)`        |
-| `session.findById(janela).maximize`         | `sap.maximizar(janela)`       |
+### Estrutura
 
-`sap.conferir_status()` interrompe o item com a mensagem do SAP quando a barra de
-status mostra erro.
+| Caminho | Conteúdo |
+|---------|----------|
+| `main.py` | Ponto de entrada e número da versão |
+| `src/app.py` | Comandos, lista de itens e execução das macros |
+| `src/tela.py` | Desenho da tela e leitura do teclado |
+| `src/sap.py` | Conexão com o SAP GUI Scripting, login, leitura de grades ALV e listas |
+| `src/planilha.py` | Leitura e preenchimento de `.xlsx` sem bibliotecas externas |
+| `src/formatos.py` | Números e datas no formato do SAP |
+| `src/area_de_transferencia.py` | Copiar texto para o Ctrl+V |
+| `src/atualizador.py` | `/atualizar` |
+| `src/credenciais.py`, `src/preferencias.py`, `src/historico.py` | Arquivos do usuário |
+| `src/logo.py` | Logo do topo |
+| `macros/` | Uma macro por arquivo |
+| `.github/` | Workflow que confere e empacota o app, e gera o changelog das Releases |
 
-Em `por_item`, o que a função devolver aparece ao lado do item na tela. Uma macro
-também pode definir `por_lote(sap, itens)`, que trata todos de uma vez e devolve
-`{item: resultado}`; se ela der erro, o app usa `por_item` para cada um. Com
-`LINHAS = True`, a macro recebe a lista linha a linha (com repetidos e linhas
-vazias) e pode definir `concluir(linhas, resultados)` para fazer algo no fim, como
-copiar os resultados. Veja `macros/precos_me2m.py`. Para ler uma lista em grade
-(ALV) da tela, use `sap.grade()`.
+### Branches e versões
 
-Para a macro rodar numa janela nova do SAP, devolva `sap.nova_janela("transacao")`
-em `inicio` e feche com `sap.fechar()` em `fim`, que roda sempre no final. Veja
-`macros/pdfs_md04.py`.
+1. Cada mudança é feita numa branch com nome descritivo (`feat/...`, `fix/...`,
+   `docs/...`), criada a partir da `dev`.
+2. A branch entra na `dev` por PR. Quem quiser testar instala com `/atualizar --dev`.
+3. Quando a `dev` estiver pronta, ela entra na `main` por PR e a versão é publicada:
+   em Releases > Draft a new release, crie a tag com a versão de `main.py` (ex.:
+   `v0.11.0-alpha`, marcando pré-lançamento se tiver sufixo). O workflow anexa o zip
+   e escreve o changelog a partir dos commits.
+
+Os commits seguem o padrão `tipo: descrição` (`feat:`, `fix:`, `style:`, `refactor:`,
+`docs:`, `ci:`, `chore:`), que também organiza o changelog.
+
+### Criar uma macro
+
+Cada arquivo `.py` em `macros` é uma macro e vira um comando sozinho. Copie
+`macros/pdfs_md04.py`, troque `COMANDO`, `TITULO` e `DESCRICAO` e escreva os passos
+em `por_item(sap, item)`. Os passos gravados pelo SAP em VBA viram:
+
+| VBA                                         | Aqui |
+|---------------------------------------------|------|
+| `session.findById(id).Text = valor`         | `sap.texto(id, valor)` |
+| `session.findById(janela).sendVKey n`       | `sap.tecla(janela, n)` |
+| `session.findById(id).press`                | `sap.clicar(id)` |
+| `session.findById(id).pressButton botao`    | `sap.botao(id, botao)` |
+| `session.findById(id).setFocus`             | `sap.focar(id)` |
+| `session.findById(janela).maximize`         | `sap.maximizar(janela)` |
+
+Outras ajudas da sessão: `sap.conferir_status()` (erro com a mensagem do SAP),
+`sap.grade()` (lê uma lista ALV em grade), `sap.linhas_da_lista()` (lê uma lista
+clássica, como a LS24), `sap.selecao_multipla()` e `sap.titulo()`.
+
+O que a macro pode definir, além de `por_item`:
+
+| Nome | Para que serve |
+|------|----------------|
+| `inicio(sap)` / `fim(sap)` | Antes e depois de tudo. Devolva `sap.nova_janela("transacao")` em `inicio` e chame `sap.fechar()` em `fim` para rodar numa janela nova. |
+| `por_lote(sap, itens)` | Trata todos os itens de uma vez; se der erro, o app usa `por_item`. |
+| `concluir(linhas, resultados)` | Roda no fim (ex.: copiar resultados para o Ctrl+V). |
+| `preencher_planilha(...)` | Grava os resultados quando a lista veio de um `.xlsx`. |
+| `LINHAS = True` | Recebe a lista linha a linha, com repetidos e linhas vazias. |
+| `TEXTO_LIVRE = True` | Cada linha é um item inteiro, mesmo com espaços. |
+| `andamento(texto)` / `cancelado()` | Mostram o progresso e checam o Esc dentro de um item demorado. |
+
+Exemplos completos: `macros/precos_me2m.py` (lote, planilha e Ctrl+V) e
+`macros/estoque_ls24.py` (texto livre, listas clássicas e duas transações).
