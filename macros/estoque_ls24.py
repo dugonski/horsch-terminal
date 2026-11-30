@@ -1,12 +1,16 @@
-"""Procura materiais pelo texto breve (ex.: *dt(2)*) e mostra o estoque de cada um na LS24.
+"""Procura materiais pelo texto breve (ex.: *dt(2)*) e mostra o estoque disponível de cada um.
 
 1. Na LS24, abre a busca de material (F4) e pesquisa o texto breve com curingas.
 2. Fica só com os resultados em português.
-3. Para cada material encontrado, consulta a LS24 e soma o "Estoque total".
+3. Estoque disponível de cada material encontrado:
+   - até 10 materiais: consulta a LS24 de um por um;
+   - mais de 10: uma consulta só na LX02, filtrada pelo mesmo texto (posições PERDA
+     não contam). Se a LX02 falhar, volta para a LS24.
 No fim, mostra todos os encontrados (primeiro os que têm estoque) e copia a lista
 para o Ctrl+V: material, texto breve e quantidade, um por linha.
 """
 import re
+import time
 import unicodedata
 
 from src.formatos import decimal, numero
@@ -14,8 +18,8 @@ from src.sap import ErroSap
 from src.tela import BOM, FRACO, RUIM
 
 COMANDO = "estoque"
-TITULO = "Estoque LS24"
-DESCRICAO = "Procura materiais pelo texto breve (ex.: *dt(2)*) e mostra o estoque na LS24"
+TITULO = "Estoque"
+DESCRICAO = "Procura materiais pelo texto breve (ex.: *dt(2)*) e mostra o estoque disponível"
 ROTULO = "buscas"
 ROTULO_SINGULAR = "busca"
 TEXTO_LIVRE = True  # a busca vai inteira, mesmo com espaços
@@ -28,6 +32,21 @@ CAMPO_TEXTO_BREVE = RESTRICOES + "sub:SAPLSDH4:0220/txtG_SELFLD_TAB-LOW[0,24]"
 # "Nº máximo de ocorrências" da busca (o padrão do SAP costuma ser 500).
 CAMPOS_MAXIMO = (RESTRICOES + "sub:SAPLSDH4:0220/txtDDSHF4CTRL-MAXRECORDS", RESTRICOES + "txtDDSHF4CTRL-MAXRECORDS")
 MAXIMO_DE_RESULTADOS = "5000"
+
+LIMITE_DA_LS24 = 10  # acima disso, o estoque vem da LX02 numa consulta só
+FILTRO = "wnd[1]/usr/subSUB_CONFIGURATION:SAPLSALV_CUL_FILTER_CRITERIA:0600/"
+FILTRO_COLUNAS = FILTRO + "cntlCONTAINER1_FILT/shellcont/shell"
+FILTRO_ADICIONAR = FILTRO + "btnAPP_WL_SING"
+FILTRO_VALORES = FILTRO + "btn600_BUTTON"
+FILTRO_VALOR = "wnd[2]/usr/ssub%_SUBSCREEN_FREESEL:SAPLSSEL:1105/ctxt%%DYN001-LOW"
+POSICOES_IGNORADAS = ("PERDA",)
+# Colunas da LX02: nome técnico e títulos aceitos.
+COLUNAS_LX02 = {
+    "posicao": (("LGPLA",), ("posdeposit", "posicao no deposito")),
+    "material": (("MATNR",), ("material",)),
+    "quantidade": (("VERME",), ("estq.dispon.", "estoque disponivel")),
+    "unidade": (("MEINS",), ("umb",)),
+}
 
 # O app troca estas duas antes de rodar: andamento na tela e Esc para cancelar.
 andamento = lambda texto: None  # noqa: E731
@@ -50,6 +69,18 @@ def por_item(sap, busca):
     if not materiais:
         raise ErroSap("nenhum material com o texto %s em %s" % (padrao, IDIOMA))
 
+    inicio = time.monotonic()
+    aviso = ""
+    if len(materiais) > LIMITE_DA_LS24:
+        andamento("Consultando o estoque na LX02...")
+        try:
+            estoques = estoques_lx02(sap, padrao)
+            itens = [Item(material, texto, *estoques.get(_chave(material), (0.0, ""))) for material, texto in materiais]
+            return Busca(padrao, itens, len(materiais), False, "LX02", time.monotonic() - inicio)
+        except ErroSap as erro:
+            _fechar_janelas(sap)
+            aviso = "LX02 falhou (%s); usada a LS24" % erro
+
     itens, interrompida = [], False
     for posicao, (material, texto) in enumerate(materiais, 1):
         if cancelado():
@@ -61,7 +92,7 @@ def por_item(sap, busca):
             itens.append(Item(material, texto, quantidade, unidade))
         except ErroSap as erro:
             itens.append(Item(material, texto, None, "", str(erro)))
-    return Busca(padrao, itens, len(materiais), interrompida)
+    return Busca(padrao, itens, len(materiais), interrompida, "LS24", time.monotonic() - inicio, aviso)
 
 
 # ---------------------------------------------------------------------------
@@ -158,21 +189,24 @@ def _estoque(sap, material):
     return somar_estoque(sap.linhas_da_lista("wnd[0]/usr"))
 
 
+COLUNA_DA_LS24 = "estoque disponivel"
+
+
 def somar_estoque(linhas):
-    """(quantidade, unidade) somando a coluna "Estoque total" das linhas com unidade."""
+    """(quantidade, unidade) somando a coluna "Estoque disponível" das linhas com unidade."""
     if any("nao contem dados" in _sem_acento(linha) or "no data" in _sem_acento(linha) for linha in linhas):
         return 0.0, ""
     for indice, linha in enumerate(linhas):
-        inicio = _sem_acento(linha).find("estoque total")
+        inicio = _sem_acento(linha).find(COLUNA_DA_LS24)
         if inicio >= 0:
             break
     else:
-        raise ErroSap('não achei a coluna "Estoque total" na LS24')
+        raise ErroSap('não achei a coluna "Estoque disponível" na LS24')
     cabecalho = _sem_acento(linhas[indice])
     # O número fica alinhado à direita entre o fim da coluna anterior e o começo da seguinte.
     comeco = len(cabecalho[:inicio].rstrip())
-    seguinte = re.search(r"\S", cabecalho[inicio + len("estoque total"):])
-    fim = inicio + len("estoque total") + seguinte.start() if seguinte else None
+    seguinte = re.search(r"\S", cabecalho[inicio + len(COLUNA_DA_LS24):])
+    fim = inicio + len(COLUNA_DA_LS24) + seguinte.start() if seguinte else None
     unidade_em = _colunas(linhas[indice]).get("umb")
 
     total, unidade = 0.0, ""
@@ -184,6 +218,84 @@ def somar_estoque(linhas):
             total += quantidade
             unidade = unidade or sigla
     return total, unidade
+
+
+# ---------------------------------------------------------------------------
+# Estoque na LX02 (todos de uma vez)
+# ---------------------------------------------------------------------------
+
+def estoques_lx02(sap, padrao):
+    """{material: (quantidade disponível, unidade)} dos materiais cujo texto breve
+    casa com o padrão, somando as posições de depósito (menos as ignoradas)."""
+    sap.texto("wnd[0]/tbar[0]/okcd", "/nlx02")
+    sap.tecla("wnd[0]", 0)
+    sap.clicar("wnd[0]/tbar[1]/btn[8]")  # Executar
+    if sap.grade() is None:
+        _, texto = sap.status()
+        raise ErroSap(texto or "a LX02 não mostrou a lista de estoque")
+
+    # Filtro da lista pelo texto breve, como no script gravado.
+    sap.clicar("wnd[0]/tbar[1]/btn[38]")
+    linha = _linha_do_texto_breve(sap.grade_em(FILTRO_COLUNAS))
+    sap.definir(FILTRO_COLUNAS, "currentCellRow", linha)
+    sap.definir(FILTRO_COLUNAS, "selectedRows", str(linha))
+    sap.clicar(FILTRO_ADICIONAR)
+    sap.clicar(FILTRO_VALORES)
+    sap.texto(FILTRO_VALOR, padrao)
+    sap.clicar("wnd[2]/tbar[0]/btn[0]")
+
+    grade = sap.grade()
+    if grade is None:
+        raise ErroSap("a lista da LX02 sumiu depois do filtro")
+    colunas = _colunas_da_grade(grade.colunas(), COLUNAS_LX02)
+    estoques = {}
+    for linha in grade.valores(list(colunas.values())):
+        if any(ignorada in linha[colunas["posicao"]].upper() for ignorada in POSICOES_IGNORADAS):
+            continue
+        quantidade = numero(linha[colunas["quantidade"]], SEPARADOR_DECIMAL)
+        material = _chave(linha[colunas["material"]])
+        if quantidade is None or not material:
+            continue  # linhas de subtotal
+        atual, unidade = estoques.get(material, (0.0, ""))
+        estoques[material] = (atual + quantidade, unidade or linha[colunas["unidade"]])
+    return estoques
+
+
+def _linha_do_texto_breve(lista):
+    """Linha de "Texto breve material" na lista de colunas da janela de filtro."""
+    nomes = [nome for nome, _ in lista.colunas()]
+    for indice, linha in enumerate(lista.valores(nomes)):
+        if any("texto breve" in _sem_acento(valor) for valor in linha.values()):
+            return indice
+    raise ErroSap('não achei a coluna "Texto breve material" no filtro da LX02')
+
+
+def _colunas_da_grade(disponiveis, procuradas):
+    nomes = {nome.upper(): nome for nome, _ in disponiveis}
+    titulos = {_sem_acento(titulo).strip(): nome for nome, titulo in disponiveis if titulo}
+    achadas = {}
+    for chave, (tecnicos, rotulos) in procuradas.items():
+        nome = next((nomes[t] for t in tecnicos if t in nomes), None) or next((titulos[r] for r in rotulos if r in titulos), None)
+        if not nome:
+            raise ErroSap("a LX02 não mostrou a coluna %s; colunas na tela: %s" % (
+                rotulos[0], ", ".join(titulo or nome for nome, titulo in disponiveis)))
+        achadas[chave] = nome
+    return achadas
+
+
+def _chave(material):
+    """O mesmo material pode vir com ou sem zeros à esquerda."""
+    material = material.strip().upper()
+    return (material.lstrip("0") or "0") if material.isdigit() else material
+
+
+def _fechar_janelas(sap):
+    for janela in ("wnd[2]", "wnd[1]"):
+        if sap.existe(janela):
+            try:
+                sap.tecla(janela, 12)
+            except ErroSap:
+                pass
 
 
 # ---------------------------------------------------------------------------
@@ -199,8 +311,9 @@ class Item:
 
 
 class Busca:
-    def __init__(self, padrao, itens, encontrados, interrompida):
+    def __init__(self, padrao, itens, encontrados, interrompida, metodo="", segundos=0.0, aviso=""):
         self.padrao, self.itens, self.encontrados, self.interrompida = padrao, itens, encontrados, interrompida
+        self.metodo, self.segundos, self.aviso = metodo, segundos, aviso
 
     @property
     def com_estoque(self):
@@ -211,6 +324,8 @@ class Busca:
                                            len(self.com_estoque))
         if self.interrompida:
             texto += " · interrompido em %d de %d" % (len(self.itens), self.encontrados)
+        if self.metodo:
+            texto += " · %s em %.0f s" % (self.metodo, self.segundos)
         return texto
 
 
@@ -222,6 +337,8 @@ def concluir(linhas, resultados):
     for busca in (resultados.get(linha) for linha in dict.fromkeys(linhas)):
         if not busca:
             continue
+        if busca.aviso:
+            saida.append([("    " + busca.aviso, FRACO)])
         itens = busca.com_estoque + [item for item in busca.itens if not item.quantidade]
         largura_material = max(len(item.material) for item in itens)
         largura_texto = min(40, max(len(item.texto) for item in itens))
