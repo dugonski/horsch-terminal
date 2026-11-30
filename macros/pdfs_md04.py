@@ -4,6 +4,7 @@ COMANDO = "pdfs"
 TITULO = "PDFs MD04"
 DESCRICAO = "Abre no navegador o PDF de cada part number (MD04, centro 8500)"
 ROTULO = "part numbers"
+ROTULO_SINGULAR = "part number"
 SUCESSO = "PDF aberto"
 
 CENTRO = "8500"

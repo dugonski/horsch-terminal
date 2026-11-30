@@ -266,6 +266,12 @@ class App:
         """Separa por espaço, vírgula, ponto e vírgula ou quebra de linha. Com
         primeira_coluna, cada linha vira um item (só o primeiro valor dela, já que a
         vírgula pode ser decimal numa coluna de preço ao lado)."""
+        if getattr(self.ativa, "TEXTO_LIVRE", False):
+            # Cada linha é um item inteiro, com espaços (ex.: uma busca como "*cabo ext*").
+            for linha in texto.splitlines():
+                if linha.strip() and linha.strip() not in self.itens:
+                    self.itens.append(linha.strip())
+            return
         if primeira_coluna:
             for linha in texto.splitlines():
                 valores = re.split(r"[\s;]+", linha.strip())
@@ -415,11 +421,15 @@ class App:
 
         da_planilha = self.planilha
         origem = " · " + os.path.basename(da_planilha[0]) if da_planilha else ""
-        self.tela.imprimir(("  " + macro.TITULO, TITULO), (" · %d %s%s" % (total, macro.ROTULO, origem), FRACO))
+        rotulo = getattr(macro, "ROTULO_SINGULAR", macro.ROTULO) if total == 1 else macro.ROTULO
+        self.tela.imprimir(("  " + macro.TITULO, TITULO), (" · %d %s%s" % (total, rotulo, origem), FRACO))
         self.mostrar_andamento("Conectando ao SAP...")
         # inicio() pode devolver outra sessão (uma janela nova) para os itens rodarem nela;
         # fim() roda sempre que inicio() deu certo, mesmo com falha ou cancelamento.
         sessao, preparada, aviso_do_fim = None, False, None
+        # Macros demoradas podem mostrar o andamento e checar o Esc no meio de um item.
+        macro.andamento = lambda texto: self.mostrar_andamento(texto)
+        macro.cancelado = self.pediu_cancelamento
         try:
             sessao = sap.conectar()
             if hasattr(macro, "inicio"):
@@ -499,8 +509,12 @@ class App:
         # concluir() recebe as linhas da lista e o que por_item devolveu para cada item.
         elif preparada and resultados and hasattr(macro, "concluir"):
             try:
+                # Cada linha é um texto (sai em destaque) ou uma lista de trechos (texto, cor).
                 for linha in macro.concluir(linhas, resultados) or []:
-                    self.tela.imprimir(("  " + linha, TITULO))
+                    if isinstance(linha, str):
+                        self.tela.imprimir(("  " + linha, TITULO))
+                    else:
+                        self.tela.imprimir(*linha)
             except Exception as erro:
                 self.tela.imprimir(("  × Ao concluir: %s" % erro, RUIM))
         if erro_geral is not None:
