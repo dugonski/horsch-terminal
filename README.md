@@ -15,6 +15,7 @@ basta ter o Python 3.8 ou mais novo.
 |----------------|------------------------------------------------------------------|
 | `/pdfs`        | Abre no navegador o PDF de cada part number (MD04, centro 8500)  |
 | `/precos`      | Preço do pedido de compra mais recente de cada part number (ME2M, centro 8500) |
+| `/estoque`     | Procura materiais pelo texto breve (ex.: `*dt(2)*`) e mostra o estoque na LS24 |
 | `/login`       | Abre o SAP e faz login com as credenciais salvas                 |
 | `/customizar`  | Muda o estilo da logo: `/customizar fill` ou `/customizar hollow` |
 | `/atualizar`   | Baixa e instala a versão mais nova do app                        |
@@ -100,6 +101,23 @@ Formato esperado, na primeira aba:
   `/precos` e importe o arquivo de volta.
 
 O `/pdfs` também aceita uma planilha, lendo os part numbers da coluna A.
+
+## Estoque por texto breve (`/estoque`)
+
+Procura materiais pelo texto breve e mostra quanto há em estoque de cada um:
+
+    /estoque *dt(2)*
+
+1. Na LS24, abre a busca de material (F4) e pesquisa o texto com curingas (`*`).
+   Sem asteriscos, o app procura o texto em qualquer parte: `cabo ext` vira `*cabo ext*`.
+2. Fica só com os resultados em português.
+3. Consulta a LS24 de cada material e soma a coluna **Estoque total**.
+
+O resultado lista primeiro os materiais com estoque e depois os sem estoque, e é
+copiado para o Ctrl+V (material, texto breve e quantidade, um por linha). Roda
+numa janela nova do SAP, fechada no fim, e Esc interrompe entre um material e outro.
+
+A LS24 usa o depósito e o centro que já vêm preenchidos no seu SAP.
 
 ## Login automático
 
