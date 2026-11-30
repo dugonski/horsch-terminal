@@ -5,7 +5,9 @@ Fala com o SAP do mesmo jeito que o VBA: chamando métodos pelo nome (IDispatch)
 do SAP GUI, que em algumas máquinas não abre fora do VBA.
 """
 import ctypes
+import fnmatch
 import os
+import re
 import subprocess
 import sys
 import time
@@ -324,6 +326,50 @@ class Sessao:
         except ErroSap:
             return False
 
+    def focar(self, id_):
+        """session.findById(id).setFocus (necessário antes do F4 num campo)"""
+        self._elemento(id_).chamar("setFocus")
+
+    def linhas_da_lista(self, base="wnd[0]/usr"):
+        """Texto de uma lista clássica do SAP (relatórios como a LS24 e listas de
+        resultados do F4), uma string por linha, montada com os rótulos da tela
+        (lbl[coluna,linha]) nas suas colunas. Rola a lista para ler todas as linhas."""
+        try:
+            barra = self._elemento(base).chamar("VerticalScrollbar")
+            maximo = int(barra.chamar("Maximum") or 0) if barra is not None else 0
+            passo = max(1, int(barra.chamar("PageSize") or 1)) if barra is not None else 1
+        except ErroSap:
+            barra, maximo, passo = None, 0, 1
+        todas, posicao = {}, 0
+        while True:
+            for linha, texto in self._rotulos(base).items():
+                todas.setdefault(posicao + linha, texto)  # a posição evita repetir linhas ao rolar
+            if barra is None or posicao >= maximo:
+                break
+            posicao = min(maximo, posicao + passo)
+            try:
+                self._elemento(base).chamar("VerticalScrollbar").atribuir("Position", posicao)
+            except ErroSap:
+                break
+        return [todas[chave] for chave in sorted(todas)]
+
+    def _rotulos(self, base):
+        linhas = {}
+        filhos = self._elemento(base).chamar("Children")
+        for indice in range(int(filhos.chamar("Count") or 0) if filhos is not None else 0):
+            try:
+                filho = filhos.chamar("ElementAt", indice)
+                encontrado = re.search(r"/lbl\[(\d+),(\d+)\]$", str(filho.chamar("Id")))
+                if not encontrado:
+                    continue
+                texto = str(filho.chamar("Text") or "")
+            except ErroSap:
+                continue
+            coluna, linha = int(encontrado.group(1)), int(encontrado.group(2))
+            atual = linhas.get(linha, "").ljust(coluna)
+            linhas[linha] = atual[:coluna] + texto + atual[coluna + len(texto):]
+        return linhas
+
     def ler(self, id_, propriedade="Text"):
         """valor = session.findById(id).Text (ou outra propriedade)"""
         return self._elemento(id_).chamar(propriedade)
@@ -557,20 +603,76 @@ class GradeSimulada:
 class SessaoSimulada:
     """Sessão de mentira usada com --simular. Itens contendo "erro" falham."""
 
+    # Busca F4 de material (texto breve, idioma, material) e estoques da LS24 de mentira.
+    CATALOGO = [
+        ("CABO CONEX. DT(2)-OHNE(2)  3500", "PT", "60007059"), ("CABO EXT. DT(2)  500 -2,5", "PT", "00347351"),
+        ("CABO EXT. DT(2) 1000", "PT", "60126038"), ("CABO EXT. DT(2) 1000 -2,5", "PT", "00347352"),
+        ("CABO EXT. DT(2) 1500", "PT", "60126039"), ("CABO EXT. DT(2) 2000", "PT", "60126040"),
+        ("CABO EXT. DT(2) 80 1.0 C/ DIODO", "PT", "60042119"), ("KABEL VERL. DT(2) 500", "DE", "60126037"),
+        ("CABO EXT. DT(2) SUPR.DIODO + LED VERM.", "PT", "60077542"), ("CABO EXTENSÃO DT(2) 2500 -2,5", "PT", "00347355"),
+        ("CHICOTE PWR RELÉ", "PT", "60152681"), ("CABO EXT. DT(3) 1000", "PT", "60126099"),
+    ]
+    ESTOQUES = {"60126038": ["4,000"], "60126040": ["10,000", "2,000"], "00347355": ["1,000"]}
+
     def __init__(self):
         self._material = ""
         self._lote = []
+        self._okcd = ""
+        self._tela = ""        # "", "ls24" (tela inicial) ou "estoque" (lista)
+        self._popup = None     # None, "restricao" ou "lista"
+        self._padrao = ""
+        self._material_ls24 = ""
 
     def texto(self, id_, valor):
-        if id_.endswith("MATNR") or id_.endswith("MATNR-LOW"):
+        if id_.endswith("RL01S-MATNR"):
+            self._material_ls24 = valor
+        elif id_.endswith("MATNR") or id_.endswith("MATNR-LOW"):
             self._material, self._lote = valor, []
+        elif "G_SELFLD_TAB-LOW" in id_:
+            self._padrao = valor
         elif id_.endswith("okcd"):
-            self._material, self._lote = "", []
+            self._material, self._lote, self._okcd = "", [], valor
+
+    def existe(self, id_):
+        if id_.startswith("wnd[1]"):
+            return self._popup is not None
+        if id_.endswith("RL01S-MATNR"):
+            return self._tela == "ls24"
+        return True
+
+    def focar(self, id_):
+        pass
+
+    def linhas_da_lista(self, base="wnd[0]/usr"):
+        time.sleep(0.05)
+        if base.startswith("wnd[1]"):
+            if self._popup != "lista":
+                return []
+            achados = [item for item in self.CATALOGO if fnmatch.fnmatch(item[0].lower(), self._padrao.lower())]
+            return (["TxtBreveMaterial".ljust(41) + "Idioma  Material", ""]
+                    + [texto.ljust(41) + idioma.ljust(8) + material for texto, idioma, material in achados])
+        if self._tela != "estoque":
+            return []
+        cabecalho = ["Nº depósito           850      Horsch do Brasil Prod.",
+                     "Material              %s" % self._material_ls24, "Centro                8500", "",
+                     "Estoques para o material",
+                     "Tp. PosDepósit  QE EE BE BS      Estoque total Estoque disponível UMB Data EM",
+                     "Dep. Lote       NL IA EA SA      Estoq.a armaz.  Estoq.a retirar Nºcertific"]
+        quantidades = self.ESTOQUES.get(self._material_ls24)
+        if not quantidades:
+            return cabecalho + ["", " Lista não contém dados"]
+        linhas = []
+        for numero, quantidade in enumerate(quantidades, 1):
+            linhas.append(("001 01-0%d-01" % numero).ljust(33) + quantidade.rjust(13) + quantidade.rjust(19) + " PEÇ 12.10.2026")
+            linhas.append("8500".ljust(33) + "0,000".rjust(13) + "0,000".rjust(19))
+        return cabecalho + linhas
 
     def selecao_multipla(self, botao, valores):
         self._lote = list(valores)
 
     def status(self):
+        if self._tela == "ls24" and "erro" in self._material_ls24.lower():
+            return "E", "Material %s não existe no depósito 850 (simulado)" % self._material_ls24
         if not self._com_pedido():
             return "S", "Nenhum documento de compras selecionado (simulado)"
         return "", ""
@@ -583,10 +685,24 @@ class SessaoSimulada:
         return GradeSimulada(self._com_pedido()) if self._com_pedido() else None
 
     def tecla(self, janela, tecla):
-        time.sleep(0.15)
+        time.sleep(0.05)
+        if janela == "wnd[0]" and tecla == 0 and self._okcd:
+            self._tela = "ls24" if self._okcd.lower().endswith("ls24") else ""
+            self._okcd, self._material_ls24 = "", ""
+        elif janela == "wnd[0]" and tecla == 0 and self._tela == "ls24" and "erro" not in self._material_ls24.lower():
+            self._tela = "estoque"
+        elif janela == "wnd[0]" and tecla == 4 and self._tela == "ls24":
+            self._popup = "restricao"
+        elif janela == "wnd[1]" and tecla == 12:
+            self._popup = None
 
     def clicar(self, id_, ignorar_erro=False):
-        pass
+        if id_ == "wnd[1]/tbar[0]/btn[0]" and self._popup == "restricao":
+            time.sleep(0.3)
+            achou = any(fnmatch.fnmatch(item[0].lower(), self._padrao.lower()) for item in self.CATALOGO)
+            self._popup = "lista" if achou else "restricao"
+        elif id_ == "wnd[1]/tbar[0]/btn[12]":
+            self._popup = None
 
     def botao(self, id_, botao):
         time.sleep(0.3)
