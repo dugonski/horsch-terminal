@@ -378,6 +378,14 @@ class Sessao:
         """session.findById(id).Selected = True (opções e caixas de seleção)"""
         self._elemento(id_).atribuir("Selected", True)
 
+    def definir(self, id_, propriedade, valor):
+        """session.findById(id).<propriedade> = valor (ex.: currentCellRow de uma grade)"""
+        self._elemento(id_).atribuir(propriedade, valor)
+
+    def grade_em(self, id_):
+        """A grade (ALV) com este id exato, para telas com mais de uma grade."""
+        return Grade(self._elemento(id_))
+
     def texto(self, id_, valor):
         """session.findById(id).Text = valor"""
         self._elemento(id_).atribuir("Text", valor)
@@ -600,6 +608,38 @@ class GradeSimulada:
         return [{coluna: linha.get(coluna, "") for coluna in colunas} for linha in self._linhas]
 
 
+class GradeDeColunasSimulada:
+    """Lista de colunas da janela de filtro de uma lista ALV."""
+
+    def colunas(self):
+        return [("SELTEXT", "Coluna")]
+
+    def valores(self, colunas):
+        return [{"SELTEXT": nome} for nome in ("Posição no depósito", "Material", "Texto breve material",
+                                                "Estoque disponível", "Unidade de medida básica")]
+
+
+class GradeLX02Simulada:
+    """Lista de estoques da LX02, filtrada ou não pelo texto breve."""
+
+    def __init__(self, posicoes, catalogo, filtro):
+        textos = {material: texto for texto, idioma, material in catalogo if idioma == "PT"}
+        self._linhas = [{"LGPLA": posicao, "MATNR": material, "MAKTX": textos.get(material, ""), "VERME": quantidade,
+                         "MEINS": "PEÇ"} for posicao, material, quantidade in posicoes]
+        if filtro:
+            self._linhas = [linha for linha in self._linhas if fnmatch.fnmatch(linha["MAKTX"].lower(), filtro.lower())]
+
+    def colunas(self):
+        return [("LGPLA", "PosDepósit"), ("MATNR", "Material"), ("MAKTX", "Texto breve material"),
+                ("VERME", "Estq.dispon."), ("MEINS", "UMB")]
+
+    def valores(self, colunas):
+        return [{coluna: linha.get(coluna, "") for coluna in colunas} for linha in self._linhas]
+
+    def coluna_oculta(self, nome, amostra=30):
+        return False
+
+
 class SessaoSimulada:
     """Sessão de mentira usada com --simular. Itens contendo "erro" falham."""
 
@@ -611,8 +651,14 @@ class SessaoSimulada:
         ("CABO EXT. DT(2) 80 1.0 C/ DIODO", "PT", "60042119"), ("KABEL VERL. DT(2) 500", "DE", "60126037"),
         ("CABO EXT. DT(2) SUPR.DIODO + LED VERM.", "PT", "60077542"), ("CABO EXTENSÃO DT(2) 2500 -2,5", "PT", "00347355"),
         ("CHICOTE PWR RELÉ", "PT", "60152681"), ("CABO EXT. DT(3) 1000", "PT", "60126099"),
+        ("CABO EXT. DT(2) 3000 -2,5", "PT", "00347356"), ("CABO EXT. DT(2) 3500 -2,5", "PT", "00347357"),
+        ("CABO EXT. DT(2) 5000 -2,5", "PT", "00347360"), ("CABO EXT. DT(2) 8000 -2,5", "PT", "60120760"),
     ]
     ESTOQUES = {"60126038": ["4,000"], "60126040": ["10,000", "2,000"], "00347355": ["1,000"]}
+    # Posições da LX02: (posição, material, quantidade disponível)
+    LX02 = [("AA04-44-06", "00347360", "7"), ("AB03-12-01", "60126040", "46"), ("AP01-51-04", "00347357", "9"),
+            ("AP03-50-02", "60120760", "18"), ("AP05-02-05", "60120760", "10"), ("AP20-21-03", "60126038", "4"),
+            ("CQ-LAB", "00347357", "1"), ("PERDA", "60126038", "1"), ("AP99-01-01", "60152681", "3")]
 
     def __init__(self):
         self._material = ""
@@ -622,6 +668,14 @@ class SessaoSimulada:
         self._popup = None     # None, "restricao" ou "lista"
         self._padrao = ""
         self._material_ls24 = ""
+        self._filtro_lx02 = None   # padrão aplicado no filtro da lista da LX02
+        self._padrao_lx02 = ""
+
+    def definir(self, id_, propriedade, valor):
+        pass
+
+    def grade_em(self, id_):
+        return GradeDeColunasSimulada()
 
     def texto(self, id_, valor):
         if id_.endswith("RL01S-MATNR"):
@@ -630,10 +684,14 @@ class SessaoSimulada:
             self._material, self._lote = valor, []
         elif "G_SELFLD_TAB-LOW" in id_:
             self._padrao = valor
+        elif "DYN001-LOW" in id_:
+            self._padrao_lx02 = valor
         elif id_.endswith("okcd"):
             self._material, self._lote, self._okcd = "", [], valor
 
     def existe(self, id_):
+        if id_.startswith("wnd[2]"):
+            return self._popup == "valores"
         if id_.startswith("wnd[1]"):
             return self._popup is not None
         if id_.endswith("RL01S-MATNR"):
@@ -681,19 +739,23 @@ class SessaoSimulada:
         return [material for material in (self._lote or [self._material]) if "erro" not in material.lower()]
 
     def grade(self, base="wnd[0]/usr"):
+        if self._tela == "lx02":
+            time.sleep(0.4)
+            return GradeLX02Simulada(self.LX02, self.CATALOGO, self._filtro_lx02)
         time.sleep(0.2 + 0.05 * len(self._lote))
         return GradeSimulada(self._com_pedido()) if self._com_pedido() else None
 
     def tecla(self, janela, tecla):
         time.sleep(0.05)
         if janela == "wnd[0]" and tecla == 0 and self._okcd:
-            self._tela = "ls24" if self._okcd.lower().endswith("ls24") else ""
-            self._okcd, self._material_ls24 = "", ""
+            self._tela = "ls24" if self._okcd.lower().endswith("ls24") else (
+                "lx02_selecao" if self._okcd.lower().endswith("lx02") else "")
+            self._okcd, self._material_ls24, self._filtro_lx02 = "", "", None
         elif janela == "wnd[0]" and tecla == 0 and self._tela == "ls24" and "erro" not in self._material_ls24.lower():
             self._tela = "estoque"
         elif janela == "wnd[0]" and tecla == 4 and self._tela == "ls24":
             self._popup = "restricao"
-        elif janela == "wnd[1]" and tecla == 12:
+        elif janela in ("wnd[1]", "wnd[2]") and tecla == 12:
             self._popup = None
 
     def clicar(self, id_, ignorar_erro=False):
@@ -703,6 +765,14 @@ class SessaoSimulada:
             self._popup = "lista" if achou else "restricao"
         elif id_ == "wnd[1]/tbar[0]/btn[12]":
             self._popup = None
+        elif id_ == "wnd[0]/tbar[1]/btn[8]" and self._tela == "lx02_selecao":
+            self._tela = "lx02"
+        elif id_ == "wnd[0]/tbar[1]/btn[38]" and self._tela == "lx02":
+            self._popup = "filtro"
+        elif id_.endswith("btn600_BUTTON") and self._popup == "filtro":
+            self._popup = "valores"
+        elif id_ == "wnd[2]/tbar[0]/btn[0]" and self._popup == "valores":
+            self._filtro_lx02, self._popup = self._padrao_lx02, None
 
     def botao(self, id_, botao):
         time.sleep(0.3)
