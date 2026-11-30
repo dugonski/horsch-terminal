@@ -18,7 +18,7 @@ basta ter o Python 3.8 ou mais novo.
 | `/estoque`     | Procura materiais pelo texto breve (ex.: `*dt(2)*`) e mostra o estoque disponível |
 | `/login`       | Abre o SAP e faz login com as credenciais salvas                 |
 | `/customizar`  | Muda o estilo da logo: `/customizar fill` ou `/customizar hollow` |
-| `/atualizar`   | Baixa e instala a versão mais nova do app                        |
+| `/atualizar`   | Instala a versão mais nova (`--dev`: versão em teste; `--main`: volta à publicada) |
 | `/ajuda`       | Mostra os comandos                                               |
 | `/diagnostico` | Testa a conexão com o SAP passo a passo                          |
 | `/limpar`      | Limpa a tela                                                     |
@@ -162,8 +162,15 @@ de fechar o app.
 
 ## Atualização
 
-`/atualizar` compara a sua versão com a publicada no GitHub e, se houver uma mais
-nova, baixa e troca os arquivos do app. Depois, feche e abra o app de novo.
+`/atualizar` compara a sua versão com a publicada no GitHub (branch `main`) e, se
+houver uma mais nova, baixa e troca os arquivos do app. Depois, feche e abra o app
+de novo.
+
+- `/atualizar --dev` instala a versão em teste, da branch `dev`, mesmo que o número
+  da versão seja igual ou menor que o seu.
+- `/atualizar --main` volta para a versão publicada, mesmo que ela seja mais antiga
+  que a da `dev`. Arquivos que só existiam na `dev` (ex.: uma macro nova) continuam
+  na pasta, porque o app nunca apaga arquivos.
 
 - As suas configurações e as macros que você criou em `macros` não são tocadas.
 - Antes de trocar, uma cópia de cada arquivo fica em
