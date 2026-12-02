@@ -99,7 +99,7 @@ a lista direto da tela do SAP, sem exportar planilha.
 - **Unidade de preço**: o preço é dividido por ela (13,03 EUR por 100 vira 0,1303 EUR, antes de passar para reais).
 - **Sempre em reais**: pedidos em outra moeda (EUR, USD...) são convertidos pela
   cotação **PTAX de venda** mais recente do Banco Central (o fechamento do último
-  dia útil). O valor original e a cotação usada aparecem no fim da linha. Sem
+  dia útil). Sem
   acesso ao site do Banco Central, o part number falha em vez de sair em outra moeda.
 - **Centro 8500**: preenchido na seleção da ME2M e conferido pela coluna Cen.
 - **Ignorados**: itens com preço zero e linhas de subtotal.

@@ -236,7 +236,7 @@ class Preco:
         self.cotacao = None  # cambio.Cotacao, quando o pedido foi em outra moeda
 
     def converter(self, cotacao):
-        """Passa o preço para reais; o valor e a moeda originais continuam no fim da linha."""
+        """Passa o preço para reais."""
         self.cotacao, self.moeda = cotacao, cambio.REAL
 
     @classmethod
@@ -264,7 +264,7 @@ class Preco:
 
     def __str__(self):
         """Uma linha em colunas de largura fixa: texto breve, preço unitário e moeda,
-        data e pedido; o preço original (por 100 etc.) vai no fim."""
+        data e pedido."""
         texto = self.texto
         if len(texto) > self.largura_do_texto:
             texto = texto[:self.largura_do_texto - 1] + "…"
@@ -273,18 +273,6 @@ class Preco:
                    ".".join(reversed(self.data.split("-")))]
         if self.documento:
             colunas.append("pedido " + self.documento)
-        original = []
-        if self.cotacao:
-            original.append("%s %s" % (decimal(self.preco), self.cotacao.moeda))
-        elif self.por != 1:
-            original.append("%s %s" % (decimal(self.preco), self.moeda))
-        if self.por != 1:
-            original[-1] += " por %s" % decimal(self.por, minimo=0)
-        if self.cotacao:
-            original.append("%s a %s em %s" % (self.cotacao.moeda, decimal(self.cotacao.valor, maximo=4),
-                                               ".".join(reversed(self.cotacao.data.split("-")))))
-        if original:
-            colunas.append("(%s)" % " · ".join(original))
         return "  ".join(colunas)
 
 
