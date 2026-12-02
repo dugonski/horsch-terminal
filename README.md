@@ -96,7 +96,11 @@ a lista direto da tela do SAP, sem exportar planilha.
 
 - **Mais recente**: o pedido com a **Data doc.** mais nova. O texto breve mostrado
   é o desse pedido.
-- **Unidade de preço**: o preço é dividido por ela (13,03 EUR por 100 vira 0,1303 EUR).
+- **Unidade de preço**: o preço é dividido por ela (13,03 EUR por 100 vira 0,1303 EUR, antes de passar para reais).
+- **Sempre em reais**: pedidos em outra moeda (EUR, USD...) são convertidos pela
+  cotação **PTAX de venda** mais recente do Banco Central (o fechamento do último
+  dia útil). Sem
+  acesso ao site do Banco Central, o part number falha em vez de sair em outra moeda.
 - **Centro 8500**: preenchido na seleção da ME2M e conferido pela coluna Cen.
 - **Ignorados**: itens com preço zero e linhas de subtotal.
 - **Formato**: vírgula decimal e sem separador de milhar, como o Excel e o Sheets
@@ -106,9 +110,10 @@ a lista direto da tela do SAP, sem exportar planilha.
 
 1. Selecione a coluna de part numbers (pode incluir colunas ao lado) e copie.
 2. No terminal: `/precos`, cole e tecle Enter duas vezes.
-3. Quando aparecer "Conteúdo copiado para o Ctrl+V", clique na primeira célula da
-   coluna de preço e cole. O preço fica nessa coluna e o texto breve na seguinte,
-   na mesma ordem da lista; linhas vazias ou sem pedido ficam em branco.
+3. Quando aparecer "Conteúdo copiado para o Ctrl+V", clique na célula onde a tabela
+   deve começar e cole. Saem três colunas, na mesma ordem da lista: **part number**,
+   **texto breve** e **preço** (em reais). Part numbers sem pedido vêm sem descrição e
+   sem preço; linhas vazias continuam vazias.
 
 ### Com uma planilha `.xlsx`
 
@@ -124,8 +129,8 @@ a lista direto da tela do SAP, sem exportar planilha.
 
 - Os part numbers vêm da **coluna A** da primeira aba, quantos houver. A linha 1 é
   tratada como cabeçalho quando não tem números.
-- O app preenche **Descrição**, **Preço** (unitário, gravado como número) e
-  **Moeda**. As colunas são achadas pelo cabeçalho; sem cabeçalho, usa B, C e D.
+- O app preenche **Descrição**, **Preço** (unitário em reais, gravado como número) e
+  **Moeda** (BRL). As colunas são achadas pelo cabeçalho; sem cabeçalho, usa B, C e D.
   Títulos que faltarem na linha 1 são escritos com a formatação da A1.
 - Só essas células mudam: formatação, outras colunas e outras abas ficam como
   estavam. Linhas sem pedido não são alteradas.

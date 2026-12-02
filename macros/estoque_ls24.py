@@ -7,6 +7,7 @@
    - mais de 5: vai direto para a LX02, sem ler a lista da busca, e faz uma consulta
      só, filtrada pelo mesmo texto (posições PERDA não contam). Se a LX02 falhar,
      volta para a LS24.
+LS24 e LX02 sempre no depósito 850 e no centro 8500.
 No fim, mostra só os materiais com estoque e copia a lista para o Ctrl+V:
 material, texto breve e quantidade, um por linha.
 """
@@ -26,6 +27,13 @@ ROTULO_SINGULAR = "busca"
 TEXTO_LIVRE = True  # a busca vai inteira, mesmo com espaços
 
 IDIOMA = "PT"
+CENTRO = "8500"
+DEPOSITO = "850"  # nº do depósito (sistema de depósito)
+# Campos fixados na tela inicial de cada transação: (id, valor).
+SELECAO_LS24 = (("wnd[0]/usr/ctxtRL01S-LGNUM", DEPOSITO), ("wnd[0]/usr/ctxtRL01S-WERKS", CENTRO))
+SELECAO_LX02 = (("wnd[0]/usr/ctxtS1_LGNUM", DEPOSITO), ("wnd[0]/usr/ctxtWERKS-LOW", CENTRO))
+# Posição de depósito: fica vazia, para a consulta pegar todas as posições.
+POSICAO_LX02 = "wnd[0]/usr/ctxtS1_LGPLA-LOW"
 SEPARADOR_DECIMAL = ","  # quantidades no formato do SAP em português (4,000 = quatro)
 CAMPO_MATERIAL = "wnd[0]/usr/ctxtRL01S-MATNR"
 RESTRICOES = "wnd[1]/usr/tabsG_SELONETABSTRIP/tabpTAB001/ssubSUBSCR_PRESEL:SAPLSDH4:0220/"
@@ -48,6 +56,11 @@ COLUNAS_LX02 = {
     "quantidade": (("VERME",), ("estq.dispon.", "estoque disponivel")),
     "unidade": (("MEINS",), ("umb",)),
     "texto": (("MAKTX",), ("texto breve material", "texto breve")),
+}
+# Colunas que, se aparecerem na lista, servem para conferir centro e depósito.
+CONFERIDAS_LX02 = {
+    "centro": (("WERKS",), ("cen.", "centro")),
+    "deposito": (("LGNUM",), ("nºdep.", "no dep.", "numero do deposito", "sistema de deposito")),
 }
 
 # O app troca estas duas antes de rodar: andamento na tela e Esc para cancelar.
@@ -195,6 +208,16 @@ def ler_resultado_da_busca(linhas):
     return achados
 
 
+def _fixar_selecao(sap, campos, transacao):
+    """Preenche depósito e centro na tela inicial. Sem esses campos, não há como
+    garantir de onde vem o estoque: melhor parar do que somar outro centro."""
+    for campo, valor in campos:
+        if not sap.existe(campo):
+            raise ErroSap("o campo %s não apareceu na tela da %s; não dá para garantir o centro %s e o depósito %s" % (
+                campo.rsplit("/", 1)[-1][4:].replace("-LOW", ""), transacao, CENTRO, DEPOSITO))
+        sap.texto(campo, valor)
+
+
 # ---------------------------------------------------------------------------
 # Estoque na LS24
 # ---------------------------------------------------------------------------
@@ -202,6 +225,7 @@ def ler_resultado_da_busca(linhas):
 def _estoque(sap, material):
     sap.texto("wnd[0]/tbar[0]/okcd", "/nls24")
     sap.tecla("wnd[0]", 0)
+    _fixar_selecao(sap, SELECAO_LS24, "LS24")
     sap.texto(CAMPO_MATERIAL, material)
     sap.tecla("wnd[0]", 0)
     if sap.existe(CAMPO_MATERIAL):  # continuou na tela inicial: o SAP recusou o material
@@ -250,6 +274,9 @@ def estoques_lx02(sap, padrao):
     disponível somado das posições de depósito (menos as ignoradas)."""
     sap.texto("wnd[0]/tbar[0]/okcd", "/nlx02")
     sap.tecla("wnd[0]", 0)
+    _fixar_selecao(sap, SELECAO_LX02, "LX02")
+    if sap.existe(POSICAO_LX02):
+        sap.texto(POSICAO_LX02, "")
     sap.clicar("wnd[0]/tbar[1]/btn[8]")  # Executar
     if sap.grade() is None:
         _, texto = sap.status()
@@ -269,8 +296,14 @@ def estoques_lx02(sap, padrao):
     if grade is None:
         raise ErroSap("a lista da LX02 sumiu depois do filtro")
     colunas = _colunas_da_grade(grade.colunas(), COLUNAS_LX02)
+    # Centro e depósito, se estiverem na lista: confere linha a linha além da seleção.
+    extras = _colunas_da_grade(grade.colunas(), CONFERIDAS_LX02, obrigatorias=False)
+    colunas.update(extras)
+    conferir = {chave: valor for chave, valor in (("centro", CENTRO), ("deposito", DEPOSITO)) if chave in extras}
     estoques = {}
     for linha in grade.valores(list(colunas.values())):
+        if any(linha[colunas[chave]].strip() not in ("", valor) for chave, valor in conferir.items()):
+            continue
         if any(ignorada in linha[colunas["posicao"]].upper() for ignorada in POSICOES_IGNORADAS):
             continue
         quantidade = numero(linha[colunas["quantidade"]], SEPARADOR_DECIMAL)
@@ -292,12 +325,14 @@ def _linha_do_texto_breve(lista):
     raise ErroSap('não achei a coluna "Texto breve material" no filtro da LX02')
 
 
-def _colunas_da_grade(disponiveis, procuradas):
+def _colunas_da_grade(disponiveis, procuradas, obrigatorias=True):
     nomes = {nome.upper(): nome for nome, _ in disponiveis}
     titulos = {_sem_acento(titulo).strip(): nome for nome, titulo in disponiveis if titulo}
     achadas = {}
     for chave, (tecnicos, rotulos) in procuradas.items():
         nome = next((nomes[t] for t in tecnicos if t in nomes), None) or next((titulos[r] for r in rotulos if r in titulos), None)
+        if not nome and not obrigatorias:
+            continue
         if not nome:
             raise ErroSap("a LX02 não mostrou a coluna %s; colunas na tela: %s" % (
                 rotulos[0], ", ".join(titulo or nome for nome, titulo in disponiveis)))

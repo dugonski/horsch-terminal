@@ -3,16 +3,18 @@
 A lista da ME2M é lida na tela do SAP, sem exportar para planilha. Os preços são
 divididos pela unidade de preço (preço por 100 vira preço por 1) e, no fim, vão
 para a área de transferência na mesma ordem da lista colada, para colar de volta
-no Excel ou no Google Sheets.
+no Excel ou no Google Sheets. Preços em outra moeda (EUR, USD...) são convertidos
+para reais pela cotação PTAX de venda mais recente do Banco Central.
 """
 import unicodedata
 
+from src import cambio, sap as _sap
 from src.formatos import data_iso, decimal, numero
 from src.sap import ErroSap
 
 COMANDO = "precos"
 TITULO = "Preços ME2M"
-DESCRICAO = "Preço do pedido de compra mais recente de cada part number (ME2M, centro 8500)"
+DESCRICAO = "Preço em reais do pedido de compra mais recente de cada part number (ME2M, centro 8500)"
 ROTULO = "part numbers"
 ROTULO_SINGULAR = "part number"
 LINHAS = True  # uma linha colada = um item, para os preços voltarem alinhados
@@ -54,6 +56,9 @@ def por_lote(sap, materiais):
     sap.texto("wnd[0]/tbar[0]/okcd", "/nme2m")
     sap.tecla("wnd[0]", 0)
     centro_na_selecao = _preencher_centro(sap)
+    # O SAP repete no campo Material o último part number usado; vazio, ele não entra
+    # como primeira linha da seleção múltipla.
+    sap.texto(CAMPO_MATERIAL, "")
     sap.selecao_multipla(SELECAO_MULTIPLA, materiais)
     sap.tecla("wnd[0]", 8)  # Executar (F8)
 
@@ -75,7 +80,10 @@ def por_lote(sap, materiais):
     resultado = {}
     for material in materiais:
         candidatos = por_material.get(_chave(material))
-        resultado[material] = _mais_recente(candidatos) if candidatos else ErroSap(SEM_PEDIDO)
+        try:
+            resultado[material] = _mais_recente(candidatos) if candidatos else ErroSap(SEM_PEDIDO)
+        except cambio.ErroCambio as erro:
+            resultado[material] = ErroSap(str(erro))
     Preco.ajustar_colunas([valor for valor in resultado.values() if isinstance(valor, Preco)])
     return resultado
 
@@ -98,7 +106,10 @@ def por_item(sap, material):
     candidatos = [candidato for candidato, _ in _candidatos(grade, colunas)]
     if not candidatos:
         raise ErroSap(SEM_PEDIDO)
-    return _mais_recente(candidatos)
+    try:
+        return _mais_recente(candidatos)
+    except cambio.ErroCambio as erro:
+        raise ErroSap(str(erro))
 
 
 SEM_PEDIDO = "nenhum pedido com preço no centro %s" % CENTRO
@@ -139,7 +150,11 @@ def _candidatos(grade, colunas):
 
 def _mais_recente(candidatos):
     data, documento, _, preco, por, moeda, texto = max(candidatos)
-    return Preco(preco, por, moeda, documento, data, texto)
+    resultado = Preco(preco, por, moeda, documento, data, texto)
+    # Por enquanto, tudo sai em reais.
+    if resultado.moeda and resultado.moeda.upper() != cambio.REAL:
+        resultado.converter(cambio.cotacao(resultado.moeda, simular=_sap.SIMULAR))
+    return resultado
 
 
 def _chave(material):
@@ -149,15 +164,18 @@ def _chave(material):
 
 
 def concluir(linhas, resultados):
-    """Copia preço unitário e texto breve, uma linha por part number e na ordem da
-    lista, em duas colunas: colado ao lado dos part numbers, o preço fica na coluna
-    seguinte e o texto breve na outra. Linhas sem preço ficam em branco."""
+    """Copia part number, texto breve e preço unitário, uma linha por part number e na
+    ordem da lista, em três colunas. Sem pedido, a linha leva só o part number; linhas
+    vazias da lista continuam vazias."""
     from src import area_de_transferencia
 
     valores = []
     for pn in linhas:
         resultado = resultados.get(pn) if pn else None
-        valores.append("%s\t%s" % (resultado.unitario_texto(), resultado.texto) if resultado else "")
+        if resultado:
+            valores.append("%s\t%s\t%s" % (pn, resultado.texto, resultado.unitario_texto()))
+        else:
+            valores.append(pn)
     if area_de_transferencia.copiar("\n".join(valores)):
         return ["Conteúdo copiado para o Ctrl+V"]
     # Sem área de transferência: mostra na tela, para copiar à mão.
@@ -218,6 +236,11 @@ class Preco:
         self.preco, self.por, self.moeda, self.documento, self.data = preco, por, moeda, documento, data
         self.texto = " ".join(texto.split())  # sem tabs ou quebras, para não desalinhar a colagem
         self.largura_do_texto, self.largura_do_preco = self.LARGURA_DO_TEXTO, self.LARGURA_DO_PRECO
+        self.cotacao = None  # cambio.Cotacao, quando o pedido foi em outra moeda
+
+    def converter(self, cotacao):
+        """Passa o preço para reais."""
+        self.cotacao, self.moeda = cotacao, cambio.REAL
 
     @classmethod
     def ajustar_colunas(cls, precos):
@@ -232,7 +255,7 @@ class Preco:
 
     @property
     def unitario(self):
-        return self.preco / self.por
+        return self.preco / self.por * (self.cotacao.valor if self.cotacao else 1)
 
     def unitario_texto(self):
         return decimal(self.unitario, maximo=4)
@@ -244,7 +267,7 @@ class Preco:
 
     def __str__(self):
         """Uma linha em colunas de largura fixa: texto breve, preço unitário e moeda,
-        data e pedido; o preço original (por 100 etc.) vai no fim."""
+        data e pedido."""
         texto = self.texto
         if len(texto) > self.largura_do_texto:
             texto = texto[:self.largura_do_texto - 1] + "…"
@@ -253,8 +276,6 @@ class Preco:
                    ".".join(reversed(self.data.split("-")))]
         if self.documento:
             colunas.append("pedido " + self.documento)
-        if self.por != 1:
-            colunas.append("(%s %s por %s)" % (decimal(self.preco), self.moeda, decimal(self.por, minimo=0)))
         return "  ".join(colunas)
 
 
