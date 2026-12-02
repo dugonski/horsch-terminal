@@ -31,7 +31,9 @@ CENTRO = "8500"
 DEPOSITO = "850"  # nº do depósito (sistema de depósito)
 # Campos fixados na tela inicial de cada transação: (id, valor).
 SELECAO_LS24 = (("wnd[0]/usr/ctxtRL01S-LGNUM", DEPOSITO), ("wnd[0]/usr/ctxtRL01S-WERKS", CENTRO))
-SELECAO_LX02 = (("wnd[0]/usr/ctxtS1_LGNUM", DEPOSITO), ("wnd[0]/usr/ctxtS1_WERKS-LOW", CENTRO))
+SELECAO_LX02 = (("wnd[0]/usr/ctxtS1_LGNUM", DEPOSITO), ("wnd[0]/usr/ctxtWERKS-LOW", CENTRO))
+# Posição de depósito: fica vazia, para a consulta pegar todas as posições.
+POSICAO_LX02 = "wnd[0]/usr/ctxtS1_LGPLA-LOW"
 SEPARADOR_DECIMAL = ","  # quantidades no formato do SAP em português (4,000 = quatro)
 CAMPO_MATERIAL = "wnd[0]/usr/ctxtRL01S-MATNR"
 RESTRICOES = "wnd[1]/usr/tabsG_SELONETABSTRIP/tabpTAB001/ssubSUBSCR_PRESEL:SAPLSDH4:0220/"
@@ -212,7 +214,7 @@ def _fixar_selecao(sap, campos, transacao):
     for campo, valor in campos:
         if not sap.existe(campo):
             raise ErroSap("o campo %s não apareceu na tela da %s; não dá para garantir o centro %s e o depósito %s" % (
-                campo.rsplit("/", 1)[-1][4:], transacao, CENTRO, DEPOSITO))
+                campo.rsplit("/", 1)[-1][4:].replace("-LOW", ""), transacao, CENTRO, DEPOSITO))
         sap.texto(campo, valor)
 
 
@@ -273,6 +275,8 @@ def estoques_lx02(sap, padrao):
     sap.texto("wnd[0]/tbar[0]/okcd", "/nlx02")
     sap.tecla("wnd[0]", 0)
     _fixar_selecao(sap, SELECAO_LX02, "LX02")
+    if sap.existe(POSICAO_LX02):
+        sap.texto(POSICAO_LX02, "")
     sap.clicar("wnd[0]/tbar[1]/btn[8]")  # Executar
     if sap.grade() is None:
         _, texto = sap.status()
