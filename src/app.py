@@ -60,6 +60,9 @@ class App:
         self.itens = []
         self.planilha = None    # (caminho, [(linha, part number)], cabeçalho) quando a lista veio de um .xlsx
         self.ultima_tecla = 0.0
+        # Comando de macro com a lista junto acabou de receber Enter: só executa se não
+        # vier mais nada logo atrás (numa colagem, o resto da lista chega em seguida).
+        self.decidir_execucao = False
 
     # ---- laço principal ----
 
@@ -70,7 +73,10 @@ class App:
                 self.imprimir_faixa()
                 largura, redesenhar = 0, True
                 while not self.sair:
-                    for tecla in teclado.ler():
+                    teclas = teclado.ler()
+                    for indice, tecla in enumerate(teclas):
+                        if self.decidir_execucao and indice:
+                            self.decidir_execucao = False  # veio mais coisa junto: é uma colagem
                         agora = time.monotonic()
                         desde = agora - self.ultima_tecla
                         self.ultima_tecla = agora
@@ -85,6 +91,8 @@ class App:
                             break
                     if self.sair:
                         break
+                    if self.decidir_execucao:
+                        self.executar_se_nao_for_colagem(teclado)
                     if largura != self.tela.largura:
                         if largura:
                             self.tela.redimensionar()
@@ -109,6 +117,33 @@ class App:
             legenda.append(("  [simulação]", RUIM))
         self.tela.imprimir(*legenda)
         self.tela.imprimir()
+
+    # Quanto esperar depois do Enter para saber se ele fazia parte de uma colagem.
+    ESPERA_DA_COLAGEM = 0.15
+
+    def executar_se_nao_for_colagem(self, teclado):
+        """"/precos " + Ctrl+V: o Enter da primeira linha chega antes do resto da lista.
+        Se mais teclas chegarem logo em seguida, elas entram na lista e a macro espera
+        o Enter com a linha vazia, como em "/precos", Enter, Ctrl+V."""
+        self.decidir_execucao = False
+        limite = time.monotonic() + self.ESPERA_DA_COLAGEM
+        while time.monotonic() < limite:
+            teclas = teclado.ler()
+            if teclas:
+                for tecla in teclas:
+                    agora = time.monotonic()
+                    desde, self.ultima_tecla = agora - self.ultima_tecla, agora
+                    if tecla == "ctrl-c":
+                        self.sair = True
+                        return
+                    if not self.ativa:
+                        self.tecla_no_comando(tecla)
+                    else:
+                        self.tecla_na_lista(tecla, desde)
+                return
+            time.sleep(0.01)
+        if self.ativa and any(self.itens):
+            self.executar_macro()
 
     # ---- teclado ----
 
@@ -311,8 +346,8 @@ class App:
                 return
             if len(partes) > 1:
                 self.adicionar_itens(partes[1])
-            if self.itens:
-                self.executar_macro()
+            # Não executa já: o laço confere antes se não é o começo de uma colagem.
+            self.decidir_execucao = bool(self.itens)
         elif nome == "ajuda":
             for c in self.comandos:
                 self.tela.imprimir(("  /" + c.nome.ljust(self.coluna), DESTAQUE), "  " + c.descricao)
