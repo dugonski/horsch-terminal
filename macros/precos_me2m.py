@@ -54,6 +54,9 @@ def por_lote(sap, materiais):
     sap.texto("wnd[0]/tbar[0]/okcd", "/nme2m")
     sap.tecla("wnd[0]", 0)
     centro_na_selecao = _preencher_centro(sap)
+    # O SAP repete no campo Material o último part number usado; vazio, ele não entra
+    # como primeira linha da seleção múltipla.
+    sap.texto(CAMPO_MATERIAL, "")
     sap.selecao_multipla(SELECAO_MULTIPLA, materiais)
     sap.tecla("wnd[0]", 8)  # Executar (F8)
 

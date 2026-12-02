@@ -436,6 +436,8 @@ class Sessao:
             raise ErroSap("não foi possível usar a área de transferência")
         self.clicar(botao)
         try:
+            # Apaga o que já estava na seleção (o SAP pode guardar valores da consulta anterior).
+            self.clicar("wnd[1]/tbar[0]/btn[16]", ignorar_erro=True)
             self.clicar("wnd[1]/tbar[0]/btn[24]")  # Importar da área de transferência (Shift+F12)
             self.clicar("wnd[1]/tbar[0]/btn[8]")   # Copiar (F8)
         except ErroSap:
