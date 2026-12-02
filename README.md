@@ -110,9 +110,10 @@ a lista direto da tela do SAP, sem exportar planilha.
 
 1. Selecione a coluna de part numbers (pode incluir colunas ao lado) e copie.
 2. No terminal: `/precos`, cole e tecle Enter duas vezes.
-3. Quando aparecer "Conteúdo copiado para o Ctrl+V", clique na primeira célula da
-   coluna de preço e cole. O preço fica nessa coluna e o texto breve na seguinte,
-   na mesma ordem da lista; linhas vazias ou sem pedido ficam em branco.
+3. Quando aparecer "Conteúdo copiado para o Ctrl+V", clique na célula onde a tabela
+   deve começar e cole. Saem três colunas, na mesma ordem da lista: **part number**,
+   **texto breve** e **preço** (em reais). Part numbers sem pedido vêm sem descrição e
+   sem preço; linhas vazias continuam vazias.
 
 ### Com uma planilha `.xlsx`
 

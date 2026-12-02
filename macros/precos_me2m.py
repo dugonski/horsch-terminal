@@ -164,15 +164,18 @@ def _chave(material):
 
 
 def concluir(linhas, resultados):
-    """Copia preço unitário e texto breve, uma linha por part number e na ordem da
-    lista, em duas colunas: colado ao lado dos part numbers, o preço fica na coluna
-    seguinte e o texto breve na outra. Linhas sem preço ficam em branco."""
+    """Copia part number, texto breve e preço unitário, uma linha por part number e na
+    ordem da lista, em três colunas. Sem pedido, a linha leva só o part number; linhas
+    vazias da lista continuam vazias."""
     from src import area_de_transferencia
 
     valores = []
     for pn in linhas:
         resultado = resultados.get(pn) if pn else None
-        valores.append("%s\t%s" % (resultado.unitario_texto(), resultado.texto) if resultado else "")
+        if resultado:
+            valores.append("%s\t%s\t%s" % (pn, resultado.texto, resultado.unitario_texto()))
+        else:
+            valores.append(pn)
     if area_de_transferencia.copiar("\n".join(valores)):
         return ["Conteúdo copiado para o Ctrl+V"]
     # Sem área de transferência: mostra na tela, para copiar à mão.
