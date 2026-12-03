@@ -229,12 +229,15 @@ e por isso sobrevivem às atualizações:
 | Caminho | Conteúdo |
 |---------|----------|
 | `main.py` | Ponto de entrada e número da versão |
-| `src/app.py` | Comandos, lista de itens e execução das macros |
+| `src/app.py` | Teclado, comandos e caixa de entrada |
+| `src/execucao.py` | Lista de itens, leitura do `.xlsx` de entrada e execução das macros |
 | `src/tela.py` | Desenho da tela e leitura do teclado |
 | `src/sap.py` | Conexão com o SAP GUI Scripting, login, leitura de grades ALV e listas |
+| `src/simulacao.py` | SAP de mentira usado com `--simular` |
 | `src/planilha.py` | Leitura e preenchimento de `.xlsx` sem bibliotecas externas |
 | `src/formatos.py` | Números e datas no formato do SAP |
 | `src/area_de_transferencia.py` | Copiar texto para o Ctrl+V |
+| `src/cambio.py` | Cotação PTAX do Banco Central para converter preços em reais |
 | `src/atualizador.py` | `/atualizar` |
 | `src/credenciais.py`, `src/preferencias.py`, `src/historico.py` | Arquivos do usuário |
 | `src/logo.py` | Logo do topo |
