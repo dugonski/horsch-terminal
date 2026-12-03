@@ -9,8 +9,10 @@
      volta para a LS24.
 LS24 e LX02 sempre no depósito 850 e no centro 8500.
 No fim, mostra só os materiais com estoque e copia a lista para o Ctrl+V:
-material, texto breve e quantidade, um por linha.
+material, texto breve e quantidade, um por linha. Com as buscas vindas de um .xlsx
+(coluna A), o resultado também é gravado numa planilha nova ao lado dela.
 """
+import os
 import re
 import time
 import unicodedata
@@ -25,6 +27,10 @@ DESCRICAO = "Procura materiais pelo texto breve (ex.: *dt(2)*) e mostra o estoqu
 ROTULO = "buscas"
 ROTULO_SINGULAR = "busca"
 TEXTO_LIVRE = True  # a busca vai inteira, mesmo com espaços
+# Na planilha de entrada, a linha 1 só é cabeçalho se for um destes títulos (uma busca
+# como "cabo ext" não tem números e não pode ser confundida com cabeçalho).
+CABECALHOS = ("busca", "buscas", "pesquisa", "texto", "texto breve", "descricao", "descrição", "material", "materiais")
+PLANILHA_NOVA = True  # o resultado vai para "<planilha> - estoque.xlsx"; a de entrada não muda
 
 IDIOMA = "PT"
 CENTRO = "8500"
@@ -414,3 +420,23 @@ def concluir(linhas, resultados):
     if copia and area_de_transferencia.copiar("\n".join(copia)):
         saida.append("Conteúdo copiado para o Ctrl+V")
     return saida
+
+
+def preencher_planilha(caminho, linhas, cabecalho, resultados):
+    """Mostra a mesma tabela da tela e grava os materiais com estoque em
+    "<planilha> - estoque.xlsx", na mesma pasta: busca, material, texto breve,
+    quantidade e unidade."""
+    from src import planilha
+
+    saida = concluir([busca for _, busca in linhas], resultados)
+    dados = []
+    for busca in dict.fromkeys(busca for _, busca in linhas):
+        resultado = resultados.get(busca)
+        for item in resultado.com_estoque if resultado else []:
+            dados.append((resultado.padrao, item.material, item.texto, round(item.quantidade, 3), item.unidade))
+    if not dados:
+        return saida + ["Nenhum material com estoque; nenhuma planilha foi gravada."]
+    base, _ = os.path.splitext(caminho)
+    destino = base + " - estoque.xlsx"
+    planilha.criar(destino, ("Busca", "Material", "Texto breve", "Estoque disponível", "UMB"), dados, aba="Estoque")
+    return saida + ["Planilha salva: " + os.path.basename(destino)]
