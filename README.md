@@ -86,8 +86,11 @@ Abre no navegador o PDF de cada part number, pela MD04 do centro 8500.
     /pdfs 60103019 60217124
 
 Roda todos os part numbers numa janela nova do SAP (como `/omd04`) e fecha essa
-janela no fim, mesmo se algum item falhar ou você cancelar. Também aceita uma
-planilha `.xlsx`, lendo os part numbers da coluna A.
+janela no fim, mesmo se algum item falhar ou você cancelar.
+
+Também aceita uma planilha `.xlsx`: `/pdfs C:\caminho\lista.xlsx`, ou `/pdfs`,
+Enter e o caminho (dá para arrastar o arquivo para o terminal). Os part numbers vêm
+da coluna A da primeira aba; a linha 1 é pulada quando é um cabeçalho sem números.
 
 ## Preços de compra (`/precos`)
 
@@ -159,7 +162,20 @@ Procura materiais pelo texto breve e mostra o estoque disponível dos que têm e
 3. Mostra só os materiais com estoque, com o método usado e o tempo que levou, e
    copia para o Ctrl+V (material, texto breve e quantidade).
 
-A LS24 e a LX02 usam o depósito e o centro que já vêm preenchidos no seu SAP.
+A LS24 e a LX02 sempre consultam o **depósito 850** e o **centro 8500**.
+
+### Com uma planilha `.xlsx`
+
+    /estoque C:\caminho\buscas.xlsx
+
+- As buscas vêm da **coluna A** da primeira aba, uma por linha. A linha 1 só é pulada
+  se for um título como **Busca**, **Pesquisa**, **Texto** ou **Material**, porque
+  uma busca como `cabo ext` também não tem números.
+- A tela mostra a mesma tabela de sempre, e o resultado é gravado numa planilha nova
+  na mesma pasta, **`buscas - estoque.xlsx`**, com as colunas Busca, Material, Texto
+  breve, Estoque disponível e UMB. Só entram os materiais com estoque.
+- A planilha de entrada não é alterada e pode continuar aberta no Excel. A de
+  resultado é substituída a cada execução; se ela estiver aberta, feche antes.
 
 ## Login automático (`/login`)
 
@@ -286,6 +302,8 @@ O que a macro pode definir, além de `por_item`:
 | `preencher_planilha(...)` | Grava os resultados quando a lista veio de um `.xlsx`. |
 | `LINHAS = True` | Recebe a lista linha a linha, com repetidos e linhas vazias. |
 | `TEXTO_LIVRE = True` | Cada linha é um item inteiro, mesmo com espaços. |
+| `CABECALHOS = (...)` | Títulos que fazem a linha 1 do `.xlsx` ser pulada (no lugar da regra "sem números"). |
+| `PLANILHA_NOVA = True` | `preencher_planilha` grava em outro arquivo: a planilha de entrada não precisa estar fechada. |
 | `andamento(texto)` / `cancelado()` | Mostram o progresso e checam o Esc dentro de um item demorado. |
 
 Exemplos completos: `macros/precos_me2m.py` (lote, planilha e Ctrl+V) e

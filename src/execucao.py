@@ -16,12 +16,15 @@ class Execucao:
         return bool(getattr(self.ativa, "LINHAS", False))
 
     def carregar_planilha(self, texto):
-        """Lê os part numbers da coluna A da primeira aba de um .xlsx. A linha 1 é
-        tratada como cabeçalho quando não tem números (ex.: "PartNumber")."""
+        """Lê os itens da coluna A da primeira aba de um .xlsx. A linha 1 é tratada
+        como cabeçalho quando não tem números (ex.: "PartNumber") ou, nas macros com
+        CABECALHOS, quando é um desses títulos (ex.: "Busca")."""
         caminho = planilha.eh_planilha(texto)
         try:
             linhas = planilha.ler(caminho)
-            if hasattr(self.ativa, "preencher_planilha"):
+            # Macros com PLANILHA_NOVA gravam o resultado em outro arquivo: a de entrada
+            # pode continuar aberta no Excel.
+            if hasattr(self.ativa, "preencher_planilha") and not getattr(self.ativa, "PLANILHA_NOVA", False):
                 planilha.verificar_gravacao(caminho)
         except planilha.ErroPlanilha as erro:
             self.tela.imprimir(("  × %s" % erro, RUIM))
@@ -30,7 +33,7 @@ class Execucao:
         itens = []
         for numero in sorted(linhas):
             valor = linhas[numero].get("A", "")
-            if numero == 1 and valor and not re.search(r"\d", valor):
+            if numero == 1 and valor and self.eh_cabecalho(valor):
                 continue
             if valor:
                 itens.append((numero, valor))
@@ -41,6 +44,12 @@ class Execucao:
         self.planilha = (caminho, itens, linhas.get(1, {}))
         self.itens = [pn for _, pn in itens]
         return True
+
+    def eh_cabecalho(self, valor):
+        titulos = getattr(self.ativa, "CABECALHOS", None)
+        if titulos is not None:
+            return valor.strip().lower() in titulos
+        return not re.search(r"\d", valor)
 
     def adicionar_itens(self, texto, primeira_coluna=False):
         """Separa por espaço, vírgula, ponto e vírgula ou quebra de linha. Com
@@ -166,11 +175,15 @@ class Execucao:
         if aviso_do_fim:
             self.tela.imprimir(("  × Ao finalizar: " + aviso_do_fim, RUIM))
         # Lista vinda de um .xlsx: preencher_planilha() grava os resultados no arquivo.
+        # Como em concluir(), cada linha devolvida é um texto ou uma lista de trechos.
         if preparada and resultados and da_planilha and hasattr(macro, "preencher_planilha"):
             caminho, linhas_da_planilha, cabecalho = da_planilha
             try:
                 for linha in macro.preencher_planilha(caminho, linhas_da_planilha, cabecalho, resultados) or []:
-                    self.tela.imprimir(("  " + linha, TITULO))
+                    if isinstance(linha, str):
+                        self.tela.imprimir(("  " + linha, TITULO))
+                    else:
+                        self.tela.imprimir(*linha)
             except Exception as erro:
                 self.tela.imprimir(("  × Ao preencher a planilha: %s" % erro, RUIM))
         # concluir() recebe as linhas da lista e o que por_item devolveu para cada item.

@@ -2,7 +2,7 @@
 
 Um .xlsx é um zip com arquivos XML. A leitura usa a primeira aba. O preenchimento
 troca apenas as células pedidas, editando o XML da aba como texto, para não mexer
-em formatação, larguras de coluna ou outras abas.
+em formatação, larguras de coluna ou outras abas. criar() monta uma planilha nova.
 """
 import os
 import re
@@ -197,6 +197,98 @@ def preencher(caminho, valores, estilos=None):
         raise ErroPlanilha("não foi possível gravar na planilha: feche o arquivo no Excel e tente de novo")
     except OSError as erro:
         raise ErroPlanilha("não foi possível gravar na planilha (%s)" % erro)
+    finally:
+        if os.path.exists(temporario):
+            os.remove(temporario)
+
+
+# ---------------------------------------------------------------------------
+# Planilha nova
+# ---------------------------------------------------------------------------
+
+_CONTENT_TYPES = (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    '<Default Extension="xml" ContentType="application/xml"/>'
+    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+    '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+    '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+    '</Types>')
+_RELS = (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+    '</Relationships>')
+_WORKBOOK = (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+    '<sheets><sheet name="%s" sheetId="1" r:id="rId1"/></sheets></workbook>')
+_WORKBOOK_RELS = (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+    '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+    '</Relationships>')
+# Estilo 0: normal; estilo 1: negrito (cabeçalho).
+_ESTILOS = (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+    '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
+    '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+    '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>'
+    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
+    '</styleSheet>')
+
+
+def _letra(indice):
+    """1 -> A, 27 -> AA."""
+    letras = ""
+    while indice:
+        indice, resto = divmod(indice - 1, 26)
+        letras = chr(65 + resto) + letras
+    return letras
+
+
+def criar(caminho, cabecalho, linhas, aba="Planilha1"):
+    """Grava uma planilha nova: cabeçalho em negrito na linha 1 e uma linha por item.
+    Números viram células numéricas. Substitui o arquivo se ele já existir."""
+    todas = [list(cabecalho)] + [list(linha) for linha in linhas]
+    larguras = [min(60, max(8, max(len(str(linha[i])) if i < len(linha) and linha[i] is not None else 0
+                                     for linha in todas) + 2)) for i in range(len(cabecalho))]
+    xml = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+           '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+           '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'
+           '</sheetView></sheetViews><cols>']
+    xml += ['<col min="%d" max="%d" width="%d" customWidth="1"/>' % (i, i, largura) for i, largura in enumerate(larguras, 1)]
+    xml.append("</cols><sheetData>")
+    for numero, linha in enumerate(todas, 1):
+        xml.append('<row r="%d">' % numero)
+        for indice, valor in enumerate(linha, 1):
+            xml.append(_celula_nova("", "%s%d" % (_letra(indice), numero), valor, "1" if numero == 1 else None))
+        xml.append("</row>")
+    xml.append("</sheetData></worksheet>")
+
+    pasta = os.path.dirname(os.path.abspath(caminho))
+    descritor, temporario = tempfile.mkstemp(suffix=".xlsx", dir=pasta)
+    os.close(descritor)
+    try:
+        with zipfile.ZipFile(temporario, "w", zipfile.ZIP_DEFLATED) as novo:
+            novo.writestr("[Content_Types].xml", _CONTENT_TYPES)
+            novo.writestr("_rels/.rels", _RELS)
+            novo.writestr("xl/workbook.xml", _WORKBOOK % escape(aba[:31]))
+            novo.writestr("xl/_rels/workbook.xml.rels", _WORKBOOK_RELS)
+            novo.writestr("xl/styles.xml", _ESTILOS)
+            novo.writestr("xl/worksheets/sheet1.xml", "".join(xml))
+        os.replace(temporario, caminho)
+    except PermissionError:
+        raise ErroPlanilha("não foi possível gravar %s: feche o arquivo no Excel e tente de novo" % os.path.basename(caminho))
+    except OSError as erro:
+        raise ErroPlanilha("não foi possível gravar %s (%s)" % (os.path.basename(caminho), erro))
     finally:
         if os.path.exists(temporario):
             os.remove(temporario)
