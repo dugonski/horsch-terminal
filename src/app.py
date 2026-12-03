@@ -8,6 +8,7 @@ import struct
 import time
 
 from . import atualizador, credenciais, historico, logo, planilha, preferencias, sap
+from .execucao import Execucao
 from .tela import BOM, DESTAQUE, FRACO, RUIM, TITULO, Teclado, Tela
 
 
@@ -30,7 +31,7 @@ def carregar_macros(pasta):
     return macros
 
 
-class App:
+class App(Execucao):
     def __init__(self, versao, raiz):
         self.versao = versao
         self.bits = struct.calcsize("P") * 8  # só para o /diagnostico
@@ -266,62 +267,11 @@ class App:
         else:
             self.editar_texto(tecla)
 
-    def por_linha(self):
-        """Macros com LINHAS = True recebem uma linha da lista por item, na ordem,
-        com repetidos e linhas vazias, e só a primeira coluna de cada linha."""
-        return bool(getattr(self.ativa, "LINHAS", False))
-
     # ---- comandos ----
 
     def voltar_ao_comando(self):
         self.ativa, self.itens, self.planilha = None, [], None
         self.definir_texto("")
-
-    def carregar_planilha(self, texto):
-        """Lê os part numbers da coluna A da primeira aba de um .xlsx. A linha 1 é
-        tratada como cabeçalho quando não tem números (ex.: "PartNumber")."""
-        caminho = planilha.eh_planilha(texto)
-        try:
-            linhas = planilha.ler(caminho)
-            if hasattr(self.ativa, "preencher_planilha"):
-                planilha.verificar_gravacao(caminho)
-        except planilha.ErroPlanilha as erro:
-            self.tela.imprimir(("  × %s" % erro, RUIM))
-            self.tela.imprimir()
-            return False
-        itens = []
-        for numero in sorted(linhas):
-            valor = linhas[numero].get("A", "")
-            if numero == 1 and valor and not re.search(r"\d", valor):
-                continue
-            if valor:
-                itens.append((numero, valor))
-        if not itens:
-            self.tela.imprimir(("  × Nenhum part number na coluna A da planilha.", RUIM))
-            self.tela.imprimir()
-            return False
-        self.planilha = (caminho, itens, linhas.get(1, {}))
-        self.itens = [pn for _, pn in itens]
-        return True
-
-    def adicionar_itens(self, texto, primeira_coluna=False):
-        """Separa por espaço, vírgula, ponto e vírgula ou quebra de linha. Com
-        primeira_coluna, cada linha vira um item (só o primeiro valor dela, já que a
-        vírgula pode ser decimal numa coluna de preço ao lado)."""
-        if getattr(self.ativa, "TEXTO_LIVRE", False):
-            # Cada linha é um item inteiro, com espaços (ex.: uma busca como "*cabo ext*").
-            for linha in texto.splitlines():
-                if linha.strip() and linha.strip() not in self.itens:
-                    self.itens.append(linha.strip())
-            return
-        if primeira_coluna:
-            for linha in texto.splitlines():
-                valores = re.split(r"[\s;]+", linha.strip())
-                self.itens.append(valores[0] if valores else "")
-            return
-        for item in re.split(r"[\s,;]+", texto):
-            if item and (self.por_linha() or item not in self.itens):
-                self.itens.append(item)
 
     def executar_comando(self, linha):
         self.tela.imprimir(("> ", DESTAQUE), linha)
@@ -444,143 +394,6 @@ class App:
         except Exception as erro:
             self.tela.imprimir(("  × %s" % erro, RUIM))
         self.tela.imprimir()
-
-    # ---- execução ----
-
-    def mostrar_andamento(self, texto, cancelavel=True):
-        linha = [("  » ", DESTAQUE), texto]
-        if cancelavel:
-            linha.append(("   Esc para cancelar", FRACO))
-        self.tela.desenhar([linha])
-
-    def pediu_cancelamento(self):
-        """Esc cancela entre um item e outro; Ctrl+C fecha o app."""
-        teclas = self.teclado.ler()
-        if "ctrl-c" in teclas:
-            self.sair = True
-        return "esc" in teclas or "ctrl-c" in teclas
-
-    def executar_macro(self):
-        macro, linhas = self.ativa, list(self.itens)
-        while linhas and not linhas[-1]:
-            linhas.pop()
-        itens = []  # cada item roda uma vez só, mesmo se aparecer em várias linhas
-        for item in linhas:
-            if item and item not in itens:
-                itens.append(item)
-        resultados = {}
-        total, feitos, falhas = len(itens), 0, []
-        cancelado, erro_geral = False, None
-
-        da_planilha = self.planilha
-        origem = " · " + os.path.basename(da_planilha[0]) if da_planilha else ""
-        rotulo = getattr(macro, "ROTULO_SINGULAR", macro.ROTULO) if total == 1 else macro.ROTULO
-        self.tela.imprimir(("  " + macro.TITULO, TITULO), (" · %d %s%s" % (total, rotulo, origem), FRACO))
-        self.mostrar_andamento("Conectando ao SAP...")
-        # inicio() pode devolver outra sessão (uma janela nova) para os itens rodarem nela;
-        # fim() roda sempre que inicio() deu certo, mesmo com falha ou cancelamento.
-        sessao, preparada, aviso_do_fim = None, False, None
-        # Macros demoradas podem mostrar o andamento e checar o Esc no meio de um item.
-        macro.andamento = lambda texto: self.mostrar_andamento(texto)
-        macro.cancelado = self.pediu_cancelamento
-        try:
-            sessao = sap.conectar()
-            if hasattr(macro, "inicio"):
-                self.mostrar_andamento("Preparando o SAP...", cancelavel=False)
-                sessao = macro.inicio(sessao) or sessao
-            preparada = True
-        except Exception as erro:
-            erro_geral = str(erro)
-
-        # Os itens ficam numa coluna de largura fixa, para o resultado sair alinhado.
-        largura_do_item = max([len(item) for item in itens] or [0])
-
-        def registrar(item, retorno):
-            nonlocal feitos
-            resultados[item] = retorno
-            feitos += 1
-            texto = str(retorno) if retorno is not None else getattr(macro, "SUCESSO", "ok")
-            self.tela.imprimir(("  √ ", BOM), item.ljust(largura_do_item), ("  " + texto, FRACO))
-
-        def falhar(item, erro):
-            falhas.append(item)
-            self.tela.imprimir(("  × ", RUIM), item.ljust(largura_do_item), ("  %s" % erro, RUIM))
-
-        # por_lote() trata todos os itens de uma vez e devolve {item: resultado ou exceção}.
-        # Se ele não conseguir, a macro segue item a item com por_item().
-        pendentes = list(itens)
-        if preparada and itens and hasattr(macro, "por_lote"):
-            self.mostrar_andamento("Consultando %d %s..." % (total, macro.ROTULO), cancelavel=False)
-            try:
-                lote = macro.por_lote(sessao, list(itens))
-            except Exception as erro:
-                lote = None
-                self.tela.imprimir(("  Consulta única indisponível (%s); consultando um por vez." % erro, FRACO))
-            if lote is not None:
-                pendentes = []
-                for item in itens:
-                    retorno = lote.get(item)
-                    if isinstance(retorno, Exception):
-                        falhar(item, retorno)
-                    elif retorno is None:
-                        falhar(item, "sem resultado")
-                    else:
-                        registrar(item, retorno)
-
-        try:
-            if preparada:
-                for indice, item in enumerate(pendentes, 1):
-                    try:
-                        if self.pediu_cancelamento():
-                            cancelado = True
-                            break
-                        self.mostrar_andamento("Processando %d/%d · %s" % (indice, len(pendentes), item))
-                        registrar(item, macro.por_item(sessao, item))
-                    except KeyboardInterrupt:
-                        cancelado = True
-                        break
-                    except Exception as erro:
-                        falhar(item, erro)
-        finally:
-            if preparada and hasattr(macro, "fim"):
-                self.mostrar_andamento("Finalizando...", cancelavel=False)
-                try:
-                    macro.fim(sessao)
-                except Exception as erro:
-                    aviso_do_fim = str(erro)
-
-        if aviso_do_fim:
-            self.tela.imprimir(("  × Ao finalizar: " + aviso_do_fim, RUIM))
-        # Lista vinda de um .xlsx: preencher_planilha() grava os resultados no arquivo.
-        if preparada and resultados and da_planilha and hasattr(macro, "preencher_planilha"):
-            caminho, linhas_da_planilha, cabecalho = da_planilha
-            try:
-                for linha in macro.preencher_planilha(caminho, linhas_da_planilha, cabecalho, resultados) or []:
-                    self.tela.imprimir(("  " + linha, TITULO))
-            except Exception as erro:
-                self.tela.imprimir(("  × Ao preencher a planilha: %s" % erro, RUIM))
-        # concluir() recebe as linhas da lista e o que por_item devolveu para cada item.
-        elif preparada and resultados and hasattr(macro, "concluir"):
-            try:
-                # Cada linha é um texto (sai em destaque) ou uma lista de trechos (texto, cor).
-                for linha in macro.concluir(linhas, resultados) or []:
-                    if isinstance(linha, str):
-                        self.tela.imprimir(("  " + linha, TITULO))
-                    else:
-                        self.tela.imprimir(*linha)
-            except Exception as erro:
-                self.tela.imprimir(("  × Ao concluir: %s" % erro, RUIM))
-        if erro_geral is not None:
-            self.tela.imprimir(("  × " + erro_geral, RUIM))
-        elif cancelado:
-            self.tela.imprimir(("  Cancelado · %d concluídos de %d" % (feitos, total), FRACO))
-        elif not falhas:
-            self.tela.imprimir(("  Concluído · %d de %d" % (feitos, total), BOM))
-        else:
-            self.tela.imprimir("  Concluído · ", ("%d com sucesso" % feitos, BOM), " · ", ("%d com falha" % len(falhas), RUIM))
-            self.tela.imprimir(("  Falharam: " + ", ".join(falhas), FRACO))
-        self.tela.imprimir()
-        self.voltar_ao_comando()
 
     # ---- tela ----
 
