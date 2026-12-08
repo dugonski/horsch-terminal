@@ -7,7 +7,7 @@ import re
 import struct
 import time
 
-from . import atualizador, credenciais, historico, logo, planilha, preferencias, sap
+from . import atualizador, cofre, credenciais, historico, logo, planilha, preferencias, sap
 from .execucao import Execucao
 from .tela import BOM, DESTAQUE, FRACO, RUIM, TITULO, Teclado, Tela
 
@@ -39,7 +39,7 @@ class App(Execucao):
         self.tela = Tela()
         self.comandos = [Comando(m.COMANDO, m.DESCRICAO, m) for m in carregar_macros(os.path.join(raiz, "macros"))]
         self.comandos += [
-            Comando("login", "Abre o SAP e faz login com as credenciais salvas"),
+            Comando("login", "Abre o SAP e faz login (--senha guarda a senha no Windows · --esquecer apaga)"),
             Comando("customizar", "Muda o estilo da logo: /customizar fill ou /customizar hollow"),
             Comando("atualizar", "Instala a versão mais nova (--dev: versão em teste · --main: volta à publicada)"),
             Comando("ajuda", "Mostra os comandos disponíveis"),
@@ -64,6 +64,8 @@ class App(Execucao):
         # Comando de macro com a lista junto acabou de receber Enter: só executa se não
         # vier mais nada logo atrás (numa colagem, o resto da lista chega em seguida).
         self.decidir_execucao = False
+        # Pedindo uma senha: (título, função que recebe a senha). A caixa mostra só •••.
+        self.pedindo_senha = None
 
     # ---- laço principal ----
 
@@ -84,6 +86,8 @@ class App(Execucao):
                         redesenhar = True
                         if tecla == "ctrl-c":
                             self.sair = True
+                        elif self.pedindo_senha:
+                            self.tecla_na_senha(tecla)
                         elif self.ativa:
                             self.tecla_na_lista(tecla, desde)
                         else:
@@ -127,6 +131,8 @@ class App(Execucao):
         Se mais teclas chegarem logo em seguida, elas entram na lista e a macro espera
         o Enter com a linha vazia, como em "/precos", Enter, Ctrl+V."""
         self.decidir_execucao = False
+        # Pedindo uma senha: (título, função que recebe a senha). A caixa mostra só •••.
+        self.pedindo_senha = None
         limite = time.monotonic() + self.ESPERA_DA_COLAGEM
         while time.monotonic() < limite:
             teclas = teclado.ler()
@@ -305,7 +311,7 @@ class App(Execucao):
             self.tela.imprimir(("  Dica: a lista pode ir junto do comando, ex.: /pdfs 12345 67890", FRACO))
             self.tela.imprimir()
         elif nome == "login":
-            self.fazer_login()
+            self.fazer_login(partes[1] if len(partes) > 1 else "")
         elif nome == "customizar":
             self.customizar(partes[1].strip().lower() if len(partes) > 1 else "")
         elif nome == "atualizar":
@@ -374,7 +380,13 @@ class App(Execucao):
             self.tela.imprimir(("  baixe o zip completo do GitHub para atualizá-lo.", FRACO))
         self.tela.imprimir()
 
-    def fazer_login(self):
+    # ---- login e senha ----
+
+    def fazer_login(self, argumentos=""):
+        """/login: entra no SAP com a senha guardada no Windows (ou pede a senha na hora).
+        /login --senha: guarda a senha no Gerenciador de Credenciais do Windows.
+        /login --esquecer: apaga a senha guardada."""
+        opcoes = argumentos.lower().split()
         try:
             dados = credenciais.ler()
         except credenciais.ErroCredenciais as erro:
@@ -384,20 +396,99 @@ class App(Execucao):
                 self.tela.imprimir(("  " + linha, FRACO))
             self.tela.imprimir()
             return
+        usuario = dados["usuario"]
 
+        if "--esquecer" in opcoes:
+            try:
+                apagada = cofre.esquecer(usuario)
+            except cofre.ErroCofre as erro:
+                self.tela.imprimir(("  × %s" % erro, RUIM))
+            else:
+                if apagada:
+                    self.tela.imprimir(("  √ ", BOM), "Senha de %s apagada do Gerenciador de Credenciais do Windows" % usuario)
+                else:
+                    self.tela.imprimir(("  Não havia senha guardada para %s." % usuario, FRACO))
+            self.tela.imprimir()
+            return
+
+        if "--senha" in opcoes:
+            self.pedir_senha("Senha do SAP de %s, para guardar no Windows" % usuario,
+                             lambda senha: self.guardar_senha(dados, senha))
+            return
+
+        try:
+            guardada = cofre.ler(usuario)
+        except cofre.ErroCofre as erro:
+            self.tela.imprimir(("  × %s" % erro, RUIM))
+            guardada = ""
+        if guardada:
+            self.entrar(dados, guardada, "guardada")
+        elif dados["senha"]:
+            self.entrar(dados, dados["senha"], "arquivo")
+        else:
+            self.pedir_senha("Senha do SAP de %s (só para este login; /login --senha guarda)" % usuario,
+                             lambda senha: self.entrar(dados, senha, "digitada"))
+
+    def guardar_senha(self, dados, senha):
+        try:
+            cofre.guardar(dados["usuario"], senha)
+        except cofre.ErroCofre as erro:
+            self.tela.imprimir(("  × %s" % erro, RUIM))
+            self.tela.imprimir()
+            return
+        self.tela.imprimir(("  √ ", BOM), "Senha de %s guardada no Gerenciador de Credenciais do Windows" % dados["usuario"])
+        self.tela.imprimir(("  Só a sua conta do Windows, neste computador, consegue ler. /login entra · /login --esquecer apaga", FRACO))
+        if dados["senha"]:
+            self.tela.imprimir(("  Apague a linha \"senha\" do sap.ini: ela não é mais usada e fica em texto puro.", TITULO))
+            self.tela.imprimir(("  " + credenciais.ARQUIVO, FRACO))
+        self.tela.imprimir()
+
+    def entrar(self, dados, senha, origem):
+        """origem: "guardada" (Windows), "arquivo" (sap.ini) ou "digitada" (só desta vez)."""
         def avisar(texto):
             self.mostrar_andamento(texto, cancelavel=False)
 
         avisar("Conectando ao SAP...")
         try:
-            self.tela.imprimir(("  √ ", BOM), sap.fazer_login(dados, avisar))
+            self.tela.imprimir(("  √ ", BOM), sap.fazer_login(dict(dados, senha=senha), avisar))
         except Exception as erro:
             self.tela.imprimir(("  × %s" % erro, RUIM))
+            if origem == "guardada":
+                self.tela.imprimir(("  Se a senha do SAP mudou, guarde a nova com /login --senha.", FRACO))
+            self.tela.imprimir()
+            return
+        if origem == "arquivo":
+            self.tela.imprimir(("  A senha está em texto puro no sap.ini. Guarde no Windows com /login --senha", FRACO),
+                               (" e apague a linha do arquivo.", FRACO))
         self.tela.imprimir()
+
+    def pedir_senha(self, titulo, depois):
+        self.definir_texto("")
+        self.pedindo_senha = (titulo, depois)
+
+    def tecla_na_senha(self, tecla):
+        if tecla == "esc":
+            self.pedindo_senha = None
+            self.definir_texto("")
+            self.tela.imprimir(("  Cancelado.", FRACO))
+            self.tela.imprimir()
+        elif tecla == "enter":
+            senha, (_, depois) = self.texto, self.pedindo_senha
+            self.pedindo_senha = None
+            self.definir_texto("")
+            if senha:
+                depois(senha)
+            else:
+                self.tela.imprimir(("  Senha vazia; cancelado.", FRACO))
+                self.tela.imprimir()
+        elif tecla != "tab":
+            self.editar_texto(tecla)
 
     # ---- tela ----
 
     def desenhar_entrada(self):
+        if self.pedindo_senha:
+            return self.desenhar_senha()
         linhas = []
         na_lista = self.ativa is not None
         if na_lista:
@@ -435,3 +526,16 @@ class App(Execucao):
                 linhas.append([(nome + comando.descricao, FRACO)])
 
         self.tela.desenhar(linhas, (linha_da_entrada, 4 + self.cursor - inicio))
+
+    def desenhar_senha(self):
+        """Caixa da senha: só bolinhas, nada do texto digitado vai para a tela."""
+        interno = self.tela.largura - 4
+        espaco = interno - 2
+        inicio = max(0, self.cursor - espaco + 1)
+        visivel = ("•" * len(self.texto))[inicio: inicio + espaco]
+        linhas = [[("  " + self.pedindo_senha[0], TITULO)],
+                  [("┌" + "─" * (interno + 2) + "┐", DESTAQUE)],
+                  [("│ ", DESTAQUE), ("* ", DESTAQUE), visivel.ljust(espaco), (" │", DESTAQUE)],
+                  [("└" + "─" * (interno + 2) + "┘", DESTAQUE)],
+                  [("  Enter confirma · Esc cancela · a senha não aparece na tela nem no histórico", FRACO)]]
+        self.tela.desenhar(linhas, (2, 4 + self.cursor - inicio))
