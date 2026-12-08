@@ -7,7 +7,8 @@ import re
 import struct
 import time
 
-from . import atualizador, credenciais, historico, logo, planilha, preferencias, sap
+from . import atalho, atualizador, cofre, credenciais, historico, logo, planilha, preferencias, sap
+from .execucao import Execucao
 from .tela import BOM, DESTAQUE, FRACO, RUIM, TITULO, Teclado, Tela
 
 
@@ -30,15 +31,16 @@ def carregar_macros(pasta):
     return macros
 
 
-class App:
+class App(Execucao):
     def __init__(self, versao, raiz):
         self.versao = versao
         self.bits = struct.calcsize("P") * 8  # só para o /diagnostico
         self.versao_numero, self.raiz = versao, raiz
-        self.tela = Tela()
+        self.tela = Tela(icone=atalho.caminho_do_icone(raiz))
         self.comandos = [Comando(m.COMANDO, m.DESCRICAO, m) for m in carregar_macros(os.path.join(raiz, "macros"))]
         self.comandos += [
-            Comando("login", "Abre o SAP e faz login com as credenciais salvas"),
+            Comando("login", "Abre o SAP e faz login (--senha guarda a senha no Windows · --esquecer apaga)"),
+            Comando("atalho", "Cria o atalho com o ícone da HORSCH na Área de Trabalho e no Menu Iniciar"),
             Comando("customizar", "Muda o estilo da logo: /customizar fill ou /customizar hollow"),
             Comando("atualizar", "Instala a versão mais nova (--dev: versão em teste · --main: volta à publicada)"),
             Comando("ajuda", "Mostra os comandos disponíveis"),
@@ -63,6 +65,8 @@ class App:
         # Comando de macro com a lista junto acabou de receber Enter: só executa se não
         # vier mais nada logo atrás (numa colagem, o resto da lista chega em seguida).
         self.decidir_execucao = False
+        # Pedindo uma senha: (título, função que recebe a senha). A caixa mostra só •••.
+        self.pedindo_senha = None
 
     # ---- laço principal ----
 
@@ -83,6 +87,8 @@ class App:
                         redesenhar = True
                         if tecla == "ctrl-c":
                             self.sair = True
+                        elif self.pedindo_senha:
+                            self.tecla_na_senha(tecla)
                         elif self.ativa:
                             self.tecla_na_lista(tecla, desde)
                         else:
@@ -126,6 +132,8 @@ class App:
         Se mais teclas chegarem logo em seguida, elas entram na lista e a macro espera
         o Enter com a linha vazia, como em "/precos", Enter, Ctrl+V."""
         self.decidir_execucao = False
+        # Pedindo uma senha: (título, função que recebe a senha). A caixa mostra só •••.
+        self.pedindo_senha = None
         limite = time.monotonic() + self.ESPERA_DA_COLAGEM
         while time.monotonic() < limite:
             teclas = teclado.ler()
@@ -266,62 +274,11 @@ class App:
         else:
             self.editar_texto(tecla)
 
-    def por_linha(self):
-        """Macros com LINHAS = True recebem uma linha da lista por item, na ordem,
-        com repetidos e linhas vazias, e só a primeira coluna de cada linha."""
-        return bool(getattr(self.ativa, "LINHAS", False))
-
     # ---- comandos ----
 
     def voltar_ao_comando(self):
         self.ativa, self.itens, self.planilha = None, [], None
         self.definir_texto("")
-
-    def carregar_planilha(self, texto):
-        """Lê os part numbers da coluna A da primeira aba de um .xlsx. A linha 1 é
-        tratada como cabeçalho quando não tem números (ex.: "PartNumber")."""
-        caminho = planilha.eh_planilha(texto)
-        try:
-            linhas = planilha.ler(caminho)
-            if hasattr(self.ativa, "preencher_planilha"):
-                planilha.verificar_gravacao(caminho)
-        except planilha.ErroPlanilha as erro:
-            self.tela.imprimir(("  × %s" % erro, RUIM))
-            self.tela.imprimir()
-            return False
-        itens = []
-        for numero in sorted(linhas):
-            valor = linhas[numero].get("A", "")
-            if numero == 1 and valor and not re.search(r"\d", valor):
-                continue
-            if valor:
-                itens.append((numero, valor))
-        if not itens:
-            self.tela.imprimir(("  × Nenhum part number na coluna A da planilha.", RUIM))
-            self.tela.imprimir()
-            return False
-        self.planilha = (caminho, itens, linhas.get(1, {}))
-        self.itens = [pn for _, pn in itens]
-        return True
-
-    def adicionar_itens(self, texto, primeira_coluna=False):
-        """Separa por espaço, vírgula, ponto e vírgula ou quebra de linha. Com
-        primeira_coluna, cada linha vira um item (só o primeiro valor dela, já que a
-        vírgula pode ser decimal numa coluna de preço ao lado)."""
-        if getattr(self.ativa, "TEXTO_LIVRE", False):
-            # Cada linha é um item inteiro, com espaços (ex.: uma busca como "*cabo ext*").
-            for linha in texto.splitlines():
-                if linha.strip() and linha.strip() not in self.itens:
-                    self.itens.append(linha.strip())
-            return
-        if primeira_coluna:
-            for linha in texto.splitlines():
-                valores = re.split(r"[\s;]+", linha.strip())
-                self.itens.append(valores[0] if valores else "")
-            return
-        for item in re.split(r"[\s,;]+", texto):
-            if item and (self.por_linha() or item not in self.itens):
-                self.itens.append(item)
 
     def executar_comando(self, linha):
         self.tela.imprimir(("> ", DESTAQUE), linha)
@@ -355,7 +312,9 @@ class App:
             self.tela.imprimir(("  Dica: a lista pode ir junto do comando, ex.: /pdfs 12345 67890", FRACO))
             self.tela.imprimir()
         elif nome == "login":
-            self.fazer_login()
+            self.fazer_login(partes[1] if len(partes) > 1 else "")
+        elif nome == "atalho":
+            self.criar_atalho()
         elif nome == "customizar":
             self.customizar(partes[1].strip().lower() if len(partes) > 1 else "")
         elif nome == "atualizar":
@@ -424,7 +383,26 @@ class App:
             self.tela.imprimir(("  baixe o zip completo do GitHub para atualizá-lo.", FRACO))
         self.tela.imprimir()
 
-    def fazer_login(self):
+    def criar_atalho(self):
+        self.mostrar_andamento("Criando os atalhos...", cancelavel=False)
+        try:
+            criados = atalho.criar(self.raiz)
+        except atalho.ErroAtalho as erro:
+            self.tela.imprimir(("  × %s" % erro, RUIM))
+            self.tela.imprimir()
+            return
+        for caminho in criados:
+            self.tela.imprimir(("  √ ", BOM), caminho)
+        self.tela.imprimir(("  Abra pelo atalho para ver o ícone na barra de tarefas. Dá para fixar clicando com o botão direito.", FRACO))
+        self.tela.imprimir()
+
+    # ---- login e senha ----
+
+    def fazer_login(self, argumentos=""):
+        """/login: entra no SAP com a senha guardada no Windows (ou pede a senha na hora).
+        /login --senha: guarda a senha no Gerenciador de Credenciais do Windows.
+        /login --esquecer: apaga a senha guardada."""
+        opcoes = argumentos.lower().split()
         try:
             dados = credenciais.ler()
         except credenciais.ErroCredenciais as erro:
@@ -434,157 +412,99 @@ class App:
                 self.tela.imprimir(("  " + linha, FRACO))
             self.tela.imprimir()
             return
+        usuario = dados["usuario"]
 
+        if "--esquecer" in opcoes:
+            try:
+                apagada = cofre.esquecer(usuario)
+            except cofre.ErroCofre as erro:
+                self.tela.imprimir(("  × %s" % erro, RUIM))
+            else:
+                if apagada:
+                    self.tela.imprimir(("  √ ", BOM), "Senha de %s apagada do Gerenciador de Credenciais do Windows" % usuario)
+                else:
+                    self.tela.imprimir(("  Não havia senha guardada para %s." % usuario, FRACO))
+            self.tela.imprimir()
+            return
+
+        if "--senha" in opcoes:
+            self.pedir_senha("Senha do SAP de %s, para guardar no Windows" % usuario,
+                             lambda senha: self.guardar_senha(dados, senha))
+            return
+
+        try:
+            guardada = cofre.ler(usuario)
+        except cofre.ErroCofre as erro:
+            self.tela.imprimir(("  × %s" % erro, RUIM))
+            guardada = ""
+        if guardada:
+            self.entrar(dados, guardada, "guardada")
+        elif dados["senha"]:
+            self.entrar(dados, dados["senha"], "arquivo")
+        else:
+            self.pedir_senha("Senha do SAP de %s (só para este login; /login --senha guarda)" % usuario,
+                             lambda senha: self.entrar(dados, senha, "digitada"))
+
+    def guardar_senha(self, dados, senha):
+        try:
+            cofre.guardar(dados["usuario"], senha)
+        except cofre.ErroCofre as erro:
+            self.tela.imprimir(("  × %s" % erro, RUIM))
+            self.tela.imprimir()
+            return
+        self.tela.imprimir(("  √ ", BOM), "Senha de %s guardada no Gerenciador de Credenciais do Windows" % dados["usuario"])
+        self.tela.imprimir(("  Só a sua conta do Windows, neste computador, consegue ler. /login entra · /login --esquecer apaga", FRACO))
+        if dados["senha"]:
+            self.tela.imprimir(("  Apague a linha \"senha\" do sap.ini: ela não é mais usada e fica em texto puro.", TITULO))
+            self.tela.imprimir(("  " + credenciais.ARQUIVO, FRACO))
+        self.tela.imprimir()
+
+    def entrar(self, dados, senha, origem):
+        """origem: "guardada" (Windows), "arquivo" (sap.ini) ou "digitada" (só desta vez)."""
         def avisar(texto):
             self.mostrar_andamento(texto, cancelavel=False)
 
         avisar("Conectando ao SAP...")
         try:
-            self.tela.imprimir(("  √ ", BOM), sap.fazer_login(dados, avisar))
+            self.tela.imprimir(("  √ ", BOM), sap.fazer_login(dict(dados, senha=senha), avisar))
         except Exception as erro:
             self.tela.imprimir(("  × %s" % erro, RUIM))
+            if origem == "guardada":
+                self.tela.imprimir(("  Se a senha do SAP mudou, guarde a nova com /login --senha.", FRACO))
+            self.tela.imprimir()
+            return
+        if origem == "arquivo":
+            self.tela.imprimir(("  A senha está em texto puro no sap.ini. Guarde no Windows com /login --senha", FRACO),
+                               (" e apague a linha do arquivo.", FRACO))
         self.tela.imprimir()
 
-    # ---- execução ----
+    def pedir_senha(self, titulo, depois):
+        self.definir_texto("")
+        self.pedindo_senha = (titulo, depois)
 
-    def mostrar_andamento(self, texto, cancelavel=True):
-        linha = [("  » ", DESTAQUE), texto]
-        if cancelavel:
-            linha.append(("   Esc para cancelar", FRACO))
-        self.tela.desenhar([linha])
-
-    def pediu_cancelamento(self):
-        """Esc cancela entre um item e outro; Ctrl+C fecha o app."""
-        teclas = self.teclado.ler()
-        if "ctrl-c" in teclas:
-            self.sair = True
-        return "esc" in teclas or "ctrl-c" in teclas
-
-    def executar_macro(self):
-        macro, linhas = self.ativa, list(self.itens)
-        while linhas and not linhas[-1]:
-            linhas.pop()
-        itens = []  # cada item roda uma vez só, mesmo se aparecer em várias linhas
-        for item in linhas:
-            if item and item not in itens:
-                itens.append(item)
-        resultados = {}
-        total, feitos, falhas = len(itens), 0, []
-        cancelado, erro_geral = False, None
-
-        da_planilha = self.planilha
-        origem = " · " + os.path.basename(da_planilha[0]) if da_planilha else ""
-        rotulo = getattr(macro, "ROTULO_SINGULAR", macro.ROTULO) if total == 1 else macro.ROTULO
-        self.tela.imprimir(("  " + macro.TITULO, TITULO), (" · %d %s%s" % (total, rotulo, origem), FRACO))
-        self.mostrar_andamento("Conectando ao SAP...")
-        # inicio() pode devolver outra sessão (uma janela nova) para os itens rodarem nela;
-        # fim() roda sempre que inicio() deu certo, mesmo com falha ou cancelamento.
-        sessao, preparada, aviso_do_fim = None, False, None
-        # Macros demoradas podem mostrar o andamento e checar o Esc no meio de um item.
-        macro.andamento = lambda texto: self.mostrar_andamento(texto)
-        macro.cancelado = self.pediu_cancelamento
-        try:
-            sessao = sap.conectar()
-            if hasattr(macro, "inicio"):
-                self.mostrar_andamento("Preparando o SAP...", cancelavel=False)
-                sessao = macro.inicio(sessao) or sessao
-            preparada = True
-        except Exception as erro:
-            erro_geral = str(erro)
-
-        # Os itens ficam numa coluna de largura fixa, para o resultado sair alinhado.
-        largura_do_item = max([len(item) for item in itens] or [0])
-
-        def registrar(item, retorno):
-            nonlocal feitos
-            resultados[item] = retorno
-            feitos += 1
-            texto = str(retorno) if retorno is not None else getattr(macro, "SUCESSO", "ok")
-            self.tela.imprimir(("  √ ", BOM), item.ljust(largura_do_item), ("  " + texto, FRACO))
-
-        def falhar(item, erro):
-            falhas.append(item)
-            self.tela.imprimir(("  × ", RUIM), item.ljust(largura_do_item), ("  %s" % erro, RUIM))
-
-        # por_lote() trata todos os itens de uma vez e devolve {item: resultado ou exceção}.
-        # Se ele não conseguir, a macro segue item a item com por_item().
-        pendentes = list(itens)
-        if preparada and itens and hasattr(macro, "por_lote"):
-            self.mostrar_andamento("Consultando %d %s..." % (total, macro.ROTULO), cancelavel=False)
-            try:
-                lote = macro.por_lote(sessao, list(itens))
-            except Exception as erro:
-                lote = None
-                self.tela.imprimir(("  Consulta única indisponível (%s); consultando um por vez." % erro, FRACO))
-            if lote is not None:
-                pendentes = []
-                for item in itens:
-                    retorno = lote.get(item)
-                    if isinstance(retorno, Exception):
-                        falhar(item, retorno)
-                    elif retorno is None:
-                        falhar(item, "sem resultado")
-                    else:
-                        registrar(item, retorno)
-
-        try:
-            if preparada:
-                for indice, item in enumerate(pendentes, 1):
-                    try:
-                        if self.pediu_cancelamento():
-                            cancelado = True
-                            break
-                        self.mostrar_andamento("Processando %d/%d · %s" % (indice, len(pendentes), item))
-                        registrar(item, macro.por_item(sessao, item))
-                    except KeyboardInterrupt:
-                        cancelado = True
-                        break
-                    except Exception as erro:
-                        falhar(item, erro)
-        finally:
-            if preparada and hasattr(macro, "fim"):
-                self.mostrar_andamento("Finalizando...", cancelavel=False)
-                try:
-                    macro.fim(sessao)
-                except Exception as erro:
-                    aviso_do_fim = str(erro)
-
-        if aviso_do_fim:
-            self.tela.imprimir(("  × Ao finalizar: " + aviso_do_fim, RUIM))
-        # Lista vinda de um .xlsx: preencher_planilha() grava os resultados no arquivo.
-        if preparada and resultados and da_planilha and hasattr(macro, "preencher_planilha"):
-            caminho, linhas_da_planilha, cabecalho = da_planilha
-            try:
-                for linha in macro.preencher_planilha(caminho, linhas_da_planilha, cabecalho, resultados) or []:
-                    self.tela.imprimir(("  " + linha, TITULO))
-            except Exception as erro:
-                self.tela.imprimir(("  × Ao preencher a planilha: %s" % erro, RUIM))
-        # concluir() recebe as linhas da lista e o que por_item devolveu para cada item.
-        elif preparada and resultados and hasattr(macro, "concluir"):
-            try:
-                # Cada linha é um texto (sai em destaque) ou uma lista de trechos (texto, cor).
-                for linha in macro.concluir(linhas, resultados) or []:
-                    if isinstance(linha, str):
-                        self.tela.imprimir(("  " + linha, TITULO))
-                    else:
-                        self.tela.imprimir(*linha)
-            except Exception as erro:
-                self.tela.imprimir(("  × Ao concluir: %s" % erro, RUIM))
-        if erro_geral is not None:
-            self.tela.imprimir(("  × " + erro_geral, RUIM))
-        elif cancelado:
-            self.tela.imprimir(("  Cancelado · %d concluídos de %d" % (feitos, total), FRACO))
-        elif not falhas:
-            self.tela.imprimir(("  Concluído · %d de %d" % (feitos, total), BOM))
-        else:
-            self.tela.imprimir("  Concluído · ", ("%d com sucesso" % feitos, BOM), " · ", ("%d com falha" % len(falhas), RUIM))
-            self.tela.imprimir(("  Falharam: " + ", ".join(falhas), FRACO))
-        self.tela.imprimir()
-        self.voltar_ao_comando()
+    def tecla_na_senha(self, tecla):
+        if tecla == "esc":
+            self.pedindo_senha = None
+            self.definir_texto("")
+            self.tela.imprimir(("  Cancelado.", FRACO))
+            self.tela.imprimir()
+        elif tecla == "enter":
+            senha, (_, depois) = self.texto, self.pedindo_senha
+            self.pedindo_senha = None
+            self.definir_texto("")
+            if senha:
+                depois(senha)
+            else:
+                self.tela.imprimir(("  Senha vazia; cancelado.", FRACO))
+                self.tela.imprimir()
+        elif tecla != "tab":
+            self.editar_texto(tecla)
 
     # ---- tela ----
 
     def desenhar_entrada(self):
+        if self.pedindo_senha:
+            return self.desenhar_senha()
         linhas = []
         na_lista = self.ativa is not None
         if na_lista:
@@ -622,3 +542,16 @@ class App:
                 linhas.append([(nome + comando.descricao, FRACO)])
 
         self.tela.desenhar(linhas, (linha_da_entrada, 4 + self.cursor - inicio))
+
+    def desenhar_senha(self):
+        """Caixa da senha: só bolinhas, nada do texto digitado vai para a tela."""
+        interno = self.tela.largura - 4
+        espaco = interno - 2
+        inicio = max(0, self.cursor - espaco + 1)
+        visivel = ("•" * len(self.texto))[inicio: inicio + espaco]
+        linhas = [[("  " + self.pedindo_senha[0], TITULO)],
+                  [("┌" + "─" * (interno + 2) + "┐", DESTAQUE)],
+                  [("│ ", DESTAQUE), ("* ", DESTAQUE), visivel.ljust(espaco), (" │", DESTAQUE)],
+                  [("└" + "─" * (interno + 2) + "┘", DESTAQUE)],
+                  [("  Enter confirma · Esc cancela · a senha não aparece na tela nem no histórico", FRACO)]]
+        self.tela.desenhar(linhas, (2, 4 + self.cursor - inicio))

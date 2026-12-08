@@ -38,8 +38,11 @@ numa janela separada, sem atrapalhar a que você está usando.
 1. Baixe o `horsch-terminal.zip` da versão mais recente em
    [Releases](../../releases). Os arquivos "Source code" de cada Release são uma
    cópia do repositório e não são necessários.
-2. Extraia a pasta, mantendo juntos `horsch-terminal.cmd`, `main.py`, `src` e `macros`.
+2. Extraia a pasta, mantendo juntos `horsch-terminal.cmd`, `main.py`, `src`, `macros` e `assets`.
 3. Dê dois cliques em `horsch-terminal.cmd` (ou rode `python main.py` dentro da pasta).
+4. No terminal, rode `/atalho`: ele cria o atalho **Horsch Terminal**, com o ícone da
+   HORSCH, na Área de Trabalho e no Menu Iniciar. Daí em diante, abra por ele (e,
+   se quiser, fixe na barra de tarefas com o botão direito).
 
 Depois disso, as próximas versões chegam pelo próprio app, com `/atualizar`.
 
@@ -72,6 +75,7 @@ Para testar sem SAP, abra com `python main.py --simular`.
 | `/precos`      | Preço do pedido de compra mais recente de cada part number (ME2M, centro 8500) |
 | `/estoque`     | Procura materiais pelo texto breve (ex.: `*dt(2)*`) e mostra o estoque disponível |
 | `/login`       | Abre o SAP e faz login com as credenciais salvas |
+| `/atalho`      | Cria o atalho com o ícone da HORSCH na Área de Trabalho e no Menu Iniciar |
 | `/atualizar`   | Instala a versão mais nova (`--dev`: versão em teste; `--main`: volta à publicada) |
 | `/customizar`  | Muda o estilo da logo: `/customizar fill` ou `/customizar hollow` |
 | `/diagnostico` | Testa a conexão com o SAP passo a passo |
@@ -86,8 +90,11 @@ Abre no navegador o PDF de cada part number, pela MD04 do centro 8500.
     /pdfs 60103019 60217124
 
 Roda todos os part numbers numa janela nova do SAP (como `/omd04`) e fecha essa
-janela no fim, mesmo se algum item falhar ou você cancelar. Também aceita uma
-planilha `.xlsx`, lendo os part numbers da coluna A.
+janela no fim, mesmo se algum item falhar ou você cancelar.
+
+Também aceita uma planilha `.xlsx`: `/pdfs C:\caminho\lista.xlsx`, ou `/pdfs`,
+Enter e o caminho (dá para arrastar o arquivo para o terminal). Os part numbers vêm
+da coluna A da primeira aba; a linha 1 é pulada quando é um cabeçalho sem números.
 
 ## Preços de compra (`/precos`)
 
@@ -159,12 +166,28 @@ Procura materiais pelo texto breve e mostra o estoque disponível dos que têm e
 3. Mostra só os materiais com estoque, com o método usado e o tempo que levou, e
    copia para o Ctrl+V (material, texto breve e quantidade).
 
-A LS24 e a LX02 usam o depósito e o centro que já vêm preenchidos no seu SAP.
+A LS24 e a LX02 sempre consultam o **depósito 850** e o **centro 8500**.
+
+### Com uma planilha `.xlsx`
+
+    /estoque C:\caminho\buscas.xlsx
+
+- As buscas vêm da **coluna A** da primeira aba, uma por linha. A linha 1 só é pulada
+  se for um título como **Busca**, **Pesquisa**, **Texto** ou **Material**, porque
+  uma busca como `cabo ext` também não tem números.
+- A tela mostra a mesma tabela de sempre, e o resultado é gravado numa planilha nova
+  na mesma pasta, **`buscas - estoque.xlsx`**, com as colunas Busca, Material, Texto
+  breve, Estoque disponível e UMB. Só entram os materiais com estoque.
+- A planilha de entrada não é alterada e pode continuar aberta no Excel. A de
+  resultado é substituída a cada execução; se ela estiver aberta, feche antes.
 
 ## Login automático (`/login`)
 
 Abre o SAP Logon (se estiver fechado), abre a conexão e entra com o seu usuário.
-As credenciais ficam num arquivo que **você cria à mão**, fora da pasta do app:
+
+### 1. Crie o arquivo de conexão
+
+Crie à mão, fora da pasta do app:
 `C:\Users\SEU_USUARIO_DO_WINDOWS\.horsch-terminal\sap.ini`
 
 ```ini
@@ -172,15 +195,32 @@ As credenciais ficam num arquivo que **você cria à mão**, fora da pasta do ap
 conexao = NOME DA CONEXAO COMO APARECE NO SAP LOGON
 mandante = 100
 usuario = SEU_USUARIO
-senha = SUA_SENHA
 idioma = PT
 ```
 
-- `conexao`, `usuario` e `senha` são obrigatórios. O nome da conexão tem de ser
-  igual ao da lista do SAP Logon.
+- `conexao` e `usuario` são obrigatórios. O nome da conexão tem de ser igual ao da
+  lista do SAP Logon.
 - Se o app não achar o SAP Logon sozinho, acrescente `saplogon = C:\caminho\para\saplogon.exe`.
-- O app só lê esse arquivo: nunca grava nem mostra a senha. Mas ela fica em texto
-  puro: não copie o arquivo para pastas compartilhadas nem para o repositório.
+- A senha **não** vai nesse arquivo.
+
+### 2. Guarde a senha no Windows
+
+    /login --senha
+
+Digite a senha e tecle Enter. Na tela aparecem só bolinhas, e a senha não entra no
+histórico. Ela fica no **Gerenciador de Credenciais do Windows**, criptografada com a
+sua conta: só você, logado neste computador, consegue ler. Ela aparece em Painel de
+Controle > Gerenciador de Credenciais > Credenciais do Windows, como
+`horsch-terminal/sap/SEU_USUARIO`.
+
+| Comando | O que faz |
+|---|---|
+| `/login` | Entra com a senha guardada. Sem senha guardada, pede a senha na hora e não guarda. |
+| `/login --senha` | Guarda a senha (ou troca, quando ela muda no SAP). |
+| `/login --esquecer` | Apaga a senha guardada. |
+
+Se você já usava `senha =` no `sap.ini`, ela ainda funciona, mas o app avisa que está
+em texto puro. Rode `/login --senha` e apague essa linha do arquivo.
 
 ## Atualização (`/atualizar`)
 
@@ -206,7 +246,7 @@ e por isso sobrevivem às atualizações:
 
 | Arquivo            | Para que serve |
 |--------------------|----------------|
-| `sap.ini`          | Credenciais do `/login` (criado por você) |
+| `sap.ini`          | Conexão e usuário do `/login` (criado por você; a senha fica no Windows) |
 | `preferencias.ini` | Estilo da logo escolhido em `/customizar` |
 | `historico.txt`    | Últimos 200 comandos, para as setas |
 | `backup\`          | Cópias dos arquivos trocados pelo `/atualizar` |
@@ -229,15 +269,20 @@ e por isso sobrevivem às atualizações:
 | Caminho | Conteúdo |
 |---------|----------|
 | `main.py` | Ponto de entrada e número da versão |
-| `src/app.py` | Comandos, lista de itens e execução das macros |
+| `src/app.py` | Teclado, comandos e caixa de entrada |
+| `src/execucao.py` | Lista de itens, leitura do `.xlsx` de entrada e execução das macros |
 | `src/tela.py` | Desenho da tela e leitura do teclado |
 | `src/sap.py` | Conexão com o SAP GUI Scripting, login, leitura de grades ALV e listas |
+| `src/simulacao.py` | SAP de mentira usado com `--simular` |
 | `src/planilha.py` | Leitura e preenchimento de `.xlsx` sem bibliotecas externas |
 | `src/formatos.py` | Números e datas no formato do SAP |
 | `src/area_de_transferencia.py` | Copiar texto para o Ctrl+V |
+| `src/cambio.py` | Cotação PTAX do Banco Central para converter preços em reais |
 | `src/atualizador.py` | `/atualizar` |
 | `src/credenciais.py`, `src/preferencias.py`, `src/historico.py` | Arquivos do usuário |
+| `src/cofre.py` | Senha do SAP no Gerenciador de Credenciais do Windows |
 | `src/logo.py` | Logo do topo |
+| `src/atalho.py`, `assets/horsch-terminal.ico` | `/atalho` e o ícone |
 | `macros/` | Uma macro por arquivo |
 | `.github/` | Workflow que confere e empacota o app, e gera o changelog das Releases |
 
@@ -283,6 +328,8 @@ O que a macro pode definir, além de `por_item`:
 | `preencher_planilha(...)` | Grava os resultados quando a lista veio de um `.xlsx`. |
 | `LINHAS = True` | Recebe a lista linha a linha, com repetidos e linhas vazias. |
 | `TEXTO_LIVRE = True` | Cada linha é um item inteiro, mesmo com espaços. |
+| `CABECALHOS = (...)` | Títulos que fazem a linha 1 do `.xlsx` ser pulada (no lugar da regra "sem números"). |
+| `PLANILHA_NOVA = True` | `preencher_planilha` grava em outro arquivo: a planilha de entrada não precisa estar fechada. |
 | `andamento(texto)` / `cancelado()` | Mostram o progresso e checam o Esc dentro de um item demorado. |
 
 Exemplos completos: `macros/precos_me2m.py` (lote, planilha e Ctrl+V) e

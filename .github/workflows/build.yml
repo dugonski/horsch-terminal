@@ -33,7 +33,7 @@ jobs:
         run: |
           Get-ChildItem -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
           New-Item -ItemType Directory dist | Out-Null
-          Compress-Archive -Path horsch-terminal.cmd, main.py, src, macros -DestinationPath dist/horsch-terminal.zip
+          Compress-Archive -Path horsch-terminal.cmd, main.py, src, macros, assets -DestinationPath dist/horsch-terminal.zip
       - uses: actions/upload-artifact@v4
         with:
           name: horsch-terminal
