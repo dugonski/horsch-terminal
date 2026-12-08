@@ -36,7 +36,7 @@ class App(Execucao):
         self.versao = versao
         self.bits = struct.calcsize("P") * 8  # só para o /diagnostico
         self.versao_numero, self.raiz = versao, raiz
-        self.tela = Tela(icone=os.path.join(raiz, atalho.ICONE))
+        self.tela = Tela(icone=atalho.caminho_do_icone(raiz))
         self.comandos = [Comando(m.COMANDO, m.DESCRICAO, m) for m in carregar_macros(os.path.join(raiz, "macros"))]
         self.comandos += [
             Comando("login", "Abre o SAP e faz login (--senha guarda a senha no Windows · --esquecer apaga)"),
