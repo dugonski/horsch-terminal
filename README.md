@@ -38,8 +38,11 @@ numa janela separada, sem atrapalhar a que você está usando.
 1. Baixe o `horsch-terminal.zip` da versão mais recente em
    [Releases](../../releases). Os arquivos "Source code" de cada Release são uma
    cópia do repositório e não são necessários.
-2. Extraia a pasta, mantendo juntos `horsch-terminal.cmd`, `main.py`, `src` e `macros`.
+2. Extraia a pasta, mantendo juntos `horsch-terminal.cmd`, `main.py`, `src`, `macros` e `assets`.
 3. Dê dois cliques em `horsch-terminal.cmd` (ou rode `python main.py` dentro da pasta).
+4. No terminal, rode `/atalho`: ele cria o atalho **Horsch Terminal**, com o ícone da
+   HORSCH, na Área de Trabalho e no Menu Iniciar. Daí em diante, abra por ele (e,
+   se quiser, fixe na barra de tarefas com o botão direito).
 
 Depois disso, as próximas versões chegam pelo próprio app, com `/atualizar`.
 
@@ -72,6 +75,7 @@ Para testar sem SAP, abra com `python main.py --simular`.
 | `/precos`      | Preço do pedido de compra mais recente de cada part number (ME2M, centro 8500) |
 | `/estoque`     | Procura materiais pelo texto breve (ex.: `*dt(2)*`) e mostra o estoque disponível |
 | `/login`       | Abre o SAP e faz login com as credenciais salvas |
+| `/atalho`      | Cria o atalho com o ícone da HORSCH na Área de Trabalho e no Menu Iniciar |
 | `/atualizar`   | Instala a versão mais nova (`--dev`: versão em teste; `--main`: volta à publicada) |
 | `/customizar`  | Muda o estilo da logo: `/customizar fill` ou `/customizar hollow` |
 | `/diagnostico` | Testa a conexão com o SAP passo a passo |
@@ -278,6 +282,7 @@ e por isso sobrevivem às atualizações:
 | `src/credenciais.py`, `src/preferencias.py`, `src/historico.py` | Arquivos do usuário |
 | `src/cofre.py` | Senha do SAP no Gerenciador de Credenciais do Windows |
 | `src/logo.py` | Logo do topo |
+| `src/atalho.py`, `assets/horsch-terminal.ico` | `/atalho` e o ícone |
 | `macros/` | Uma macro por arquivo |
 | `.github/` | Workflow que confere e empacota o app, e gera o changelog das Releases |
 

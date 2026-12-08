@@ -33,11 +33,13 @@ def _montar(partes, limite=0):
 class Tela:
     MAXIMO_DE_LINHAS = 2000  # quanto do histórico é guardado para refazer a tela
 
-    def __init__(self):
+    def __init__(self, icone=None):
         self._linha_do_cursor = 0  # posição do cursor dentro da área viva
         self._historico = []       # o que já foi impresso, para refazer a tela ao redimensionar
         if os.name == "nt":
             self._ligar_cores_no_windows()
+            if icone:
+                self._trocar_icone_da_janela(icone)
         try:
             sys.stdout.reconfigure(encoding="utf-8")
         except Exception:
@@ -56,6 +58,28 @@ class Tela:
         if kernel32.GetConsoleMode(saida, ctypes.byref(modo)):
             kernel32.SetConsoleMode(saida, modo.value | 0x0004)  # sequências de cor e cursor
         kernel32.SetConsoleTitleW("Horsch Terminal")
+
+    @staticmethod
+    def _trocar_icone_da_janela(icone):
+        """Ícone da HORSCH na barra de tarefas e no canto da janela do console. No
+        Windows Terminal não tem efeito (lá o ícone vem do atalho ou do perfil)."""
+        import ctypes
+
+        try:
+            kernel32, user32 = ctypes.WinDLL("kernel32"), ctypes.WinDLL("user32")
+            kernel32.GetConsoleWindow.restype = ctypes.c_void_p
+            user32.LoadImageW.restype = ctypes.c_void_p
+            user32.LoadImageW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+            user32.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_void_p]
+            janela = kernel32.GetConsoleWindow()
+            if not janela:
+                return
+            for tipo, tamanho in ((0, 16), (1, 32)):  # ICON_SMALL, ICON_BIG
+                imagem = user32.LoadImageW(None, icone, 1, tamanho, tamanho, 0x10)  # IMAGE_ICON, LR_LOADFROMFILE
+                if imagem:
+                    user32.SendMessageW(janela, 0x80, tipo, imagem)  # WM_SETICON
+        except (OSError, AttributeError):
+            pass  # sem ícone, o app funciona igual
 
     @property
     def largura(self):

@@ -28,6 +28,8 @@ def _atualizavel(caminho):
     partes = caminho.split("/")
     if caminho in ("main.py", "README.md"):
         return True
+    if len(partes) == 2 and partes[0] == "assets" and partes[1].endswith(".ico"):
+        return True  # ícone do atalho
     return len(partes) == 2 and partes[0] in ("src", "macros") and partes[1].endswith(".py")
 
 
