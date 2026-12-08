@@ -7,7 +7,7 @@ import re
 import struct
 import time
 
-from . import atualizador, credenciais, historico, logo, planilha, preferencias, sap
+from . import atalho, atualizador, credenciais, historico, logo, planilha, preferencias, sap
 from .execucao import Execucao
 from .tela import BOM, DESTAQUE, FRACO, RUIM, TITULO, Teclado, Tela
 
@@ -36,10 +36,11 @@ class App(Execucao):
         self.versao = versao
         self.bits = struct.calcsize("P") * 8  # só para o /diagnostico
         self.versao_numero, self.raiz = versao, raiz
-        self.tela = Tela()
+        self.tela = Tela(icone=os.path.join(raiz, atalho.ICONE))
         self.comandos = [Comando(m.COMANDO, m.DESCRICAO, m) for m in carregar_macros(os.path.join(raiz, "macros"))]
         self.comandos += [
             Comando("login", "Abre o SAP e faz login com as credenciais salvas"),
+            Comando("atalho", "Cria o atalho com o ícone da HORSCH na Área de Trabalho e no Menu Iniciar"),
             Comando("customizar", "Muda o estilo da logo: /customizar fill ou /customizar hollow"),
             Comando("atualizar", "Instala a versão mais nova (--dev: versão em teste · --main: volta à publicada)"),
             Comando("ajuda", "Mostra os comandos disponíveis"),
@@ -306,6 +307,8 @@ class App(Execucao):
             self.tela.imprimir()
         elif nome == "login":
             self.fazer_login()
+        elif nome == "atalho":
+            self.criar_atalho()
         elif nome == "customizar":
             self.customizar(partes[1].strip().lower() if len(partes) > 1 else "")
         elif nome == "atualizar":
@@ -372,6 +375,19 @@ class App(Execucao):
         if lancador_mudou:
             self.tela.imprimir(("  O atalho horsch-terminal.cmd também mudou e não pode ser trocado com o app aberto:", FRACO))
             self.tela.imprimir(("  baixe o zip completo do GitHub para atualizá-lo.", FRACO))
+        self.tela.imprimir()
+
+    def criar_atalho(self):
+        self.mostrar_andamento("Criando os atalhos...", cancelavel=False)
+        try:
+            criados = atalho.criar(self.raiz)
+        except atalho.ErroAtalho as erro:
+            self.tela.imprimir(("  × %s" % erro, RUIM))
+            self.tela.imprimir()
+            return
+        for caminho in criados:
+            self.tela.imprimir(("  √ ", BOM), caminho)
+        self.tela.imprimir(("  Abra pelo atalho para ver o ícone na barra de tarefas. Dá para fixar clicando com o botão direito.", FRACO))
         self.tela.imprimir()
 
     def fazer_login(self):
