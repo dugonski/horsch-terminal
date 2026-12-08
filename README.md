@@ -184,7 +184,10 @@ A LS24 e a LX02 sempre consultam o **depósito 850** e o **centro 8500**.
 ## Login automático (`/login`)
 
 Abre o SAP Logon (se estiver fechado), abre a conexão e entra com o seu usuário.
-As credenciais ficam num arquivo que **você cria à mão**, fora da pasta do app:
+
+### 1. Crie o arquivo de conexão
+
+Crie à mão, fora da pasta do app:
 `C:\Users\SEU_USUARIO_DO_WINDOWS\.horsch-terminal\sap.ini`
 
 ```ini
@@ -192,15 +195,32 @@ As credenciais ficam num arquivo que **você cria à mão**, fora da pasta do ap
 conexao = NOME DA CONEXAO COMO APARECE NO SAP LOGON
 mandante = 100
 usuario = SEU_USUARIO
-senha = SUA_SENHA
 idioma = PT
 ```
 
-- `conexao`, `usuario` e `senha` são obrigatórios. O nome da conexão tem de ser
-  igual ao da lista do SAP Logon.
+- `conexao` e `usuario` são obrigatórios. O nome da conexão tem de ser igual ao da
+  lista do SAP Logon.
 - Se o app não achar o SAP Logon sozinho, acrescente `saplogon = C:\caminho\para\saplogon.exe`.
-- O app só lê esse arquivo: nunca grava nem mostra a senha. Mas ela fica em texto
-  puro: não copie o arquivo para pastas compartilhadas nem para o repositório.
+- A senha **não** vai nesse arquivo.
+
+### 2. Guarde a senha no Windows
+
+    /login --senha
+
+Digite a senha e tecle Enter. Na tela aparecem só bolinhas, e a senha não entra no
+histórico. Ela fica no **Gerenciador de Credenciais do Windows**, criptografada com a
+sua conta: só você, logado neste computador, consegue ler. Ela aparece em Painel de
+Controle > Gerenciador de Credenciais > Credenciais do Windows, como
+`horsch-terminal/sap/SEU_USUARIO`.
+
+| Comando | O que faz |
+|---|---|
+| `/login` | Entra com a senha guardada. Sem senha guardada, pede a senha na hora e não guarda. |
+| `/login --senha` | Guarda a senha (ou troca, quando ela muda no SAP). |
+| `/login --esquecer` | Apaga a senha guardada. |
+
+Se você já usava `senha =` no `sap.ini`, ela ainda funciona, mas o app avisa que está
+em texto puro. Rode `/login --senha` e apague essa linha do arquivo.
 
 ## Atualização (`/atualizar`)
 
@@ -226,7 +246,7 @@ e por isso sobrevivem às atualizações:
 
 | Arquivo            | Para que serve |
 |--------------------|----------------|
-| `sap.ini`          | Credenciais do `/login` (criado por você) |
+| `sap.ini`          | Conexão e usuário do `/login` (criado por você; a senha fica no Windows) |
 | `preferencias.ini` | Estilo da logo escolhido em `/customizar` |
 | `historico.txt`    | Últimos 200 comandos, para as setas |
 | `backup\`          | Cópias dos arquivos trocados pelo `/atualizar` |
@@ -260,6 +280,7 @@ e por isso sobrevivem às atualizações:
 | `src/cambio.py` | Cotação PTAX do Banco Central para converter preços em reais |
 | `src/atualizador.py` | `/atualizar` |
 | `src/credenciais.py`, `src/preferencias.py`, `src/historico.py` | Arquivos do usuário |
+| `src/cofre.py` | Senha do SAP no Gerenciador de Credenciais do Windows |
 | `src/logo.py` | Logo do topo |
 | `src/atalho.py`, `assets/horsch-terminal.ico` | `/atalho` e o ícone |
 | `macros/` | Uma macro por arquivo |
