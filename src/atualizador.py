@@ -33,10 +33,10 @@ def _atualizavel(caminho):
     return len(partes) == 2 and partes[0] in ("src", "macros") and partes[1].endswith(".py")
 
 
-def _baixar(url):
+def _baixar(url, espera=30):
     pedido = urllib.request.Request(url, headers={"User-Agent": "horsch-terminal"})
     try:
-        with urllib.request.urlopen(pedido, timeout=30) as resposta:
+        with urllib.request.urlopen(pedido, timeout=espera) as resposta:
             return resposta.read()
     except urllib.error.HTTPError as erro:
         if erro.code == 404:
@@ -64,11 +64,27 @@ def versao_do_codigo(texto):
     return encontrada.group(1) if encontrada else None
 
 
-def versao_publicada(ramo=RAMO):
-    versao = versao_do_codigo(_baixar(URL_VERSAO.format(ramo=ramo)).decode("utf-8", "replace"))
+def versao_publicada(ramo=RAMO, espera=30):
+    versao = versao_do_codigo(_baixar(URL_VERSAO.format(ramo=ramo), espera).decode("utf-8", "replace"))
     if not versao:
         raise ErroAtualizacao("não foi possível ler a versão publicada no GitHub")
     return versao
+
+
+def procurar_em_segundo_plano(versao_local, avisar):
+    """Ao abrir o app: confere a versão publicada sem travar a tela e chama
+    avisar(versão) só se houver uma mais nova. Sem rede ou com erro, fica quieto."""
+    import threading
+
+    def procurar():
+        try:
+            publicada = versao_publicada(RAMO, espera=8)
+            if mais_nova(publicada, versao_local):
+                avisar(publicada)
+        except Exception:
+            pass
+
+    threading.Thread(target=procurar, name="procura-atualizacao", daemon=True).start()
 
 
 def mais_nova(publicada, local):

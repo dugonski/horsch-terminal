@@ -232,6 +232,11 @@ em texto puro. Rode `/login --senha` e apague essa linha do arquivo.
 
 Depois de atualizar, feche e abra o app de novo.
 
+Ao abrir, o app confere sozinho, em segundo plano, se a `main` tem uma versão mais
+nova. Se tiver, a linha de dica embaixo da caixa mostra
+`v0.12.0-alpha disponível: /atualizar`. Sem acesso ao GitHub, nada aparece e o app
+abre normalmente.
+
 - Configurações, histórico e macros que você criou não são tocados, e o app nunca
   apaga arquivos (o que só existia na `dev` continua na pasta ao voltar para a `main`).
 - Antes de trocar, cada arquivo é copiado para `.horsch-terminal\backup\v<versão anterior>`.
