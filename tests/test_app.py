@@ -1,0 +1,95 @@
+import contextlib
+import io
+import os
+import unittest
+from unittest import mock
+
+from src import cofre, credenciais, historico
+from src.app import App
+from tests import RAIZ
+
+
+class TecladoFalso:
+    """Devolve as teclas de uma vez, como numa colagem, e depois nada."""
+
+    def __init__(self, teclas=()):
+        self.teclas = list(teclas)
+
+    def ler(self):
+        teclas, self.teclas = self.teclas, []
+        return teclas
+
+
+class TestApp(unittest.TestCase):
+    def setUp(self):
+        self.saida = io.StringIO()
+        self.redirecionar = contextlib.redirect_stdout(self.saida)
+        self.redirecionar.__enter__()
+        self.copiar = mock.patch("src.area_de_transferencia.copiar", return_value=True)
+        self.copiar.start()
+        self.app = App("0.0.0-teste", RAIZ)
+        self.app.teclado = TecladoFalso()
+
+    def tearDown(self):
+        self.copiar.stop()
+        self.redirecionar.__exit__(None, None, None)
+
+    def digitar(self, texto):
+        for letra in texto:
+            self.app.tecla_no_comando(letra)
+
+    # ---- colagem ----
+
+    def test_lista_colada_junto_do_comando(self):
+        """"/precos " + Ctrl+V: a lista inteira entra e só roda com o Enter na linha vazia."""
+        self.digitar("/precos 60126038")
+        self.app.tecla_no_comando("enter")
+        self.assertTrue(self.app.decidir_execucao)
+        self.app.executar_se_nao_for_colagem(TecladoFalso(list("60126040") + ["enter"]))
+        self.assertEqual(self.app.itens, ["60126038", "60126040"])
+        self.assertNotIn("Concluído", self.saida.getvalue())
+        self.app.tecla_na_lista("enter", 1.0)
+        self.assertIn("Concluído · 2 de 2", self.saida.getvalue())
+
+    def test_comando_digitado_roda_na_hora(self):
+        self.digitar("/precos 60126038")
+        self.app.tecla_no_comando("enter")
+        self.app.executar_se_nao_for_colagem(TecladoFalso())
+        self.assertIn("Concluído · 1 de 1", self.saida.getvalue())
+
+    # ---- comandos ----
+
+    def test_nome_exato_vem_primeiro(self):
+        self.app.definir_texto("/log")
+        self.assertEqual(self.app.sugestoes()[0].nome, "log")
+        self.app.definir_texto("/lo")
+        self.assertEqual([c.nome for c in self.app.sugestoes()], ["login", "log"])
+
+    def test_aviso_de_versao_nova(self):
+        self.app.nova_versao = "9.9.9-alpha"
+        self.app.desenhar_entrada()
+        self.assertIn("v9.9.9-alpha disponível", self.saida.getvalue())
+
+    # ---- login e senha ----
+
+    def test_senha_guardada_nunca_aparece(self):
+        arquivo = os.path.join(os.environ["HOME"], "sap-teste.ini")
+        with open(arquivo, "w", encoding="utf-8") as ini:
+            ini.write("[sap]\nconexao = PRD\nusuario = TESTE-APP-HT\nidioma = PT\n")
+        senha = "S3nh@-que-nao-pode-vazar"
+        with mock.patch.object(credenciais, "ARQUIVO", arquivo):
+            try:
+                self.app.executar_comando("/login --senha")
+                self.assertIsNotNone(self.app.pedindo_senha)
+                for letra in senha:
+                    self.app.tecla_na_senha(letra)
+                self.app.desenhar_entrada()
+                self.app.tecla_na_senha("enter")
+                self.assertEqual(cofre.ler("TESTE-APP-HT"), senha)
+                self.app.executar_comando("/login")
+                self.assertIn("Logado como TESTE-APP-HT", self.saida.getvalue())
+            finally:
+                cofre.esquecer("TESTE-APP-HT")
+        self.assertNotIn(senha, self.saida.getvalue())
+        self.assertIn("•" * len(senha), self.saida.getvalue())
+        self.assertNotIn(senha, "\n".join(historico.ler()))
