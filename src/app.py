@@ -67,6 +67,9 @@ class App(Execucao):
         self.decidir_execucao = False
         # Pedindo uma senha: (título, função que recebe a senha). A caixa mostra só •••.
         self.pedindo_senha = None
+        # Versão mais nova achada no GitHub ao abrir (aparece discreta na linha de dica).
+        self.nova_versao = None
+        self._aviso_desenhado = None
 
     # ---- laço principal ----
 
@@ -75,6 +78,7 @@ class App(Execucao):
             self.teclado = teclado
             try:
                 self.imprimir_faixa()
+                atualizador.procurar_em_segundo_plano(self.versao_numero, self.avisar_nova_versao)
                 largura, redesenhar = 0, True
                 while not self.sair:
                     teclas = teclado.ler()
@@ -99,6 +103,8 @@ class App(Execucao):
                         break
                     if self.decidir_execucao:
                         self.executar_se_nao_for_colagem(teclado)
+                    if self.nova_versao != self._aviso_desenhado:
+                        self._aviso_desenhado, redesenhar = self.nova_versao, True
                     if largura != self.tela.largura:
                         if largura:
                             self.tela.redimensionar()
@@ -111,6 +117,10 @@ class App(Execucao):
                 pass
             finally:
                 self.tela.sair()
+
+    def avisar_nova_versao(self, versao):
+        """Chamado pela procura em segundo plano; a tela é redesenhada pelo laço principal."""
+        self.nova_versao = versao
 
     def imprimir_faixa(self):
         # Em janela estreita demais para o desenho, fica só o texto.
@@ -375,6 +385,7 @@ class App(Execucao):
             self.tela.imprimir(("  √ ", BOM), "Você já está com a versão %s" % nome, ("  v" + self.versao_numero, FRACO))
             self.tela.imprimir()
             return
+        self.nova_versao = None  # já baixada: o aviso sai da linha de dica
         self.tela.imprimir(("  √ ", BOM), "Atualizado da v%s para a v%s" % (self.versao_numero, publicada),
                            ("  branch %s · %d arquivos" % (ramo, len(trocados)), FRACO))
         self.tela.imprimir(("  Feche e abra o app de novo para usar a versão nova.", TITULO))
@@ -533,7 +544,10 @@ class App(Execucao):
             if atual:  # já com argumentos: continua mostrando para que serve o comando
                 linhas.append([("  /" + atual.nome.ljust(self.coluna), DESTAQUE), "  " + atual.descricao])
             else:
-                linhas.append([("  / para comandos · Ctrl+C para sair", FRACO)])
+                dica = [("  / para comandos · Ctrl+C para sair", FRACO)]
+                if self.nova_versao:
+                    dica += [("   ·   ", FRACO), ("v%s disponível" % self.nova_versao, DESTAQUE), (": /atualizar", FRACO)]
+                linhas.append(dica)
         for indice, comando in enumerate(sugestoes):
             nome = "  /" + comando.nome.ljust(self.coluna) + "  "
             if indice == min(self.escolhida, len(sugestoes) - 1):
