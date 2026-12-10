@@ -78,6 +78,7 @@ Para testar sem SAP, abra com `python main.py --simular`.
 | `/atalho`      | Cria o atalho com o ícone da HORSCH na Área de Trabalho e no Menu Iniciar |
 | `/atualizar`   | Instala a versão mais nova (`--dev`: versão em teste; `--main`: volta à publicada) |
 | `/customizar`  | Muda o estilo da logo: `/customizar fill` ou `/customizar hollow` |
+| `/log`         | Abre o registro do app, para mandar quando algo der errado |
 | `/diagnostico` | Testa a conexão com o SAP passo a passo |
 | `/ajuda`       | Mostra os comandos |
 | `/limpar`      | Limpa a tela |
@@ -255,6 +256,7 @@ e por isso sobrevivem às atualizações:
 | `preferencias.ini` | Estilo da logo escolhido em `/customizar` |
 | `historico.txt`    | Últimos 200 comandos, para as setas |
 | `backup\`          | Cópias dos arquivos trocados pelo `/atualizar` |
+| `log.txt`          | Registro do app: comandos, macros e erros com o rastro (até ~1 MB; o anterior vira `log.1.txt`). Nunca guarda senhas |
 
 ## Problemas comuns
 
@@ -266,6 +268,7 @@ e por isso sobrevivem às atualizações:
 | "feche o arquivo no Excel" | A planilha está aberta; feche e rode de novo. |
 | Erro no `/atualizar` | A rede pode estar bloqueando o GitHub; baixe o zip pela página de Releases. |
 | "elemento ... não encontrado na tela do SAP" | A tela do SAP é diferente da esperada pela macro; mande um print da tela e a mensagem. |
+| Qualquer erro estranho, ou o app fechou sozinho | Rode `/log`: ele abre o registro no Bloco de Notas. Mande o arquivo (ou o trecho do horário do erro) junto com a descrição. |
 
 ## Desenvolvimento
 
@@ -287,6 +290,7 @@ e por isso sobrevivem às atualizações:
 | `src/credenciais.py`, `src/preferencias.py`, `src/historico.py` | Arquivos do usuário |
 | `src/cofre.py` | Senha do SAP no Gerenciador de Credenciais do Windows |
 | `src/logo.py` | Logo do topo |
+| `src/registro.py` | Registro (`log.txt`) e o `/log` |
 | `src/atalho.py`, `assets/horsch-terminal.ico` | `/atalho` e o ícone |
 | `macros/` | Uma macro por arquivo |
 | `.github/` | Workflow que confere e empacota o app, e gera o changelog das Releases |

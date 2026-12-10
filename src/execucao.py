@@ -5,7 +5,7 @@ A App herda daqui; o app.py cuida do teclado, dos comandos e da tela.
 import os
 import re
 
-from . import planilha, sap
+from . import planilha, registro, sap
 from .tela import BOM, DESTAQUE, FRACO, RUIM, TITULO
 
 
@@ -99,6 +99,7 @@ class Execucao:
         origem = " · " + os.path.basename(da_planilha[0]) if da_planilha else ""
         rotulo = getattr(macro, "ROTULO_SINGULAR", macro.ROTULO) if total == 1 else macro.ROTULO
         self.tela.imprimir(("  " + macro.TITULO, TITULO), (" · %d %s%s" % (total, rotulo, origem), FRACO))
+        registro.info("macro /%s · %d %s%s", macro.COMANDO, total, rotulo, origem)
         self.mostrar_andamento("Conectando ao SAP...")
         # inicio() pode devolver outra sessão (uma janela nova) para os itens rodarem nela;
         # fim() roda sempre que inicio() deu certo, mesmo com falha ou cancelamento.
@@ -114,6 +115,7 @@ class Execucao:
             preparada = True
         except Exception as erro:
             erro_geral = str(erro)
+            registro.erro("/%s: ao conectar ou preparar o SAP" % macro.COMANDO, erro)
 
         # Os itens ficam numa coluna de largura fixa, para o resultado sair alinhado.
         largura_do_item = max([len(item) for item in itens] or [0])
@@ -127,6 +129,7 @@ class Execucao:
 
         def falhar(item, erro):
             falhas.append(item)
+            registro.erro("/%s: item %s" % (macro.COMANDO, item), erro)
             self.tela.imprimir(("  × ", RUIM), item.ljust(largura_do_item), ("  %s" % erro, RUIM))
 
         # por_lote() trata todos os itens de uma vez e devolve {item: resultado ou exceção}.
@@ -138,6 +141,7 @@ class Execucao:
                 lote = macro.por_lote(sessao, list(itens))
             except Exception as erro:
                 lote = None
+                registro.erro("/%s: consulta única falhou, seguindo um por vez" % macro.COMANDO, erro)
                 self.tela.imprimir(("  Consulta única indisponível (%s); consultando um por vez." % erro, FRACO))
             if lote is not None:
                 pendentes = []
@@ -171,6 +175,7 @@ class Execucao:
                     macro.fim(sessao)
                 except Exception as erro:
                     aviso_do_fim = str(erro)
+                    registro.erro("/%s: ao finalizar" % macro.COMANDO, erro)
 
         if aviso_do_fim:
             self.tela.imprimir(("  × Ao finalizar: " + aviso_do_fim, RUIM))
@@ -185,6 +190,7 @@ class Execucao:
                     else:
                         self.tela.imprimir(*linha)
             except Exception as erro:
+                registro.erro("/%s: ao preencher a planilha" % macro.COMANDO, erro)
                 self.tela.imprimir(("  × Ao preencher a planilha: %s" % erro, RUIM))
         # concluir() recebe as linhas da lista e o que por_item devolveu para cada item.
         elif preparada and resultados and hasattr(macro, "concluir"):
@@ -196,7 +202,10 @@ class Execucao:
                     else:
                         self.tela.imprimir(*linha)
             except Exception as erro:
+                registro.erro("/%s: ao concluir" % macro.COMANDO, erro)
                 self.tela.imprimir(("  × Ao concluir: %s" % erro, RUIM))
+        registro.info("/%s terminou · %d ok · %d com falha%s", macro.COMANDO, feitos, len(falhas),
+                      " · cancelado" if cancelado else (" · erro geral" if erro_geral is not None else ""))
         if erro_geral is not None:
             self.tela.imprimir(("  × " + erro_geral, RUIM))
         elif cancelado:
