@@ -7,7 +7,7 @@ import re
 import struct
 import time
 
-from . import atalho, atualizador, cofre, credenciais, historico, logo, planilha, preferencias, sap
+from . import atalho, atualizador, cofre, credenciais, historico, logo, planilha, preferencias, registro, sap
 from .execucao import Execucao
 from .tela import BOM, DESTAQUE, FRACO, RUIM, TITULO, Teclado, Tela
 
@@ -44,6 +44,7 @@ class App(Execucao):
             Comando("customizar", "Muda o estilo da logo: /customizar fill ou /customizar hollow"),
             Comando("atualizar", "Instala a versão mais nova (--dev: versão em teste · --main: volta à publicada)"),
             Comando("ajuda", "Mostra os comandos disponíveis"),
+            Comando("log", "Abre o registro do app (para mandar quando algo der errado)"),
             Comando("diagnostico", "Testa a conexão com o SAP passo a passo"),
             Comando("limpar", "Limpa a tela"),
             Comando("sair", "Fecha o app"),
@@ -67,6 +68,9 @@ class App(Execucao):
         self.decidir_execucao = False
         # Pedindo uma senha: (título, função que recebe a senha). A caixa mostra só •••.
         self.pedindo_senha = None
+        # Versão mais nova achada no GitHub ao abrir (aparece discreta na linha de dica).
+        self.nova_versao = None
+        self._aviso_desenhado = None
 
     # ---- laço principal ----
 
@@ -75,6 +79,7 @@ class App(Execucao):
             self.teclado = teclado
             try:
                 self.imprimir_faixa()
+                atualizador.procurar_em_segundo_plano(self.versao_numero, self.avisar_nova_versao)
                 largura, redesenhar = 0, True
                 while not self.sair:
                     teclas = teclado.ler()
@@ -99,6 +104,8 @@ class App(Execucao):
                         break
                     if self.decidir_execucao:
                         self.executar_se_nao_for_colagem(teclado)
+                    if self.nova_versao != self._aviso_desenhado:
+                        self._aviso_desenhado, redesenhar = self.nova_versao, True
                     if largura != self.tela.largura:
                         if largura:
                             self.tela.redimensionar()
@@ -111,6 +118,10 @@ class App(Execucao):
                 pass
             finally:
                 self.tela.sair()
+
+    def avisar_nova_versao(self, versao):
+        """Chamado pela procura em segundo plano; a tela é redesenhada pelo laço principal."""
+        self.nova_versao = versao
 
     def imprimir_faixa(self):
         # Em janela estreita demais para o desenho, fica só o texto.
@@ -195,7 +206,8 @@ class App(Execucao):
         if self.ativa or not self.texto.startswith("/") or re.search(r"\s", self.texto):
             return []
         prefixo = self.texto[1:].lower()
-        return [c for c in self.comandos if c.nome.startswith(prefixo)]
+        # O nome digitado por inteiro vem primeiro: "/log" + Enter roda o /log, não o /login.
+        return sorted((c for c in self.comandos if c.nome.startswith(prefixo)), key=lambda c: c.nome != prefixo)
 
     def tecla_no_comando(self, tecla):
         sugestoes = self.sugestoes()
@@ -282,6 +294,7 @@ class App(Execucao):
 
     def executar_comando(self, linha):
         self.tela.imprimir(("> ", DESTAQUE), linha)
+        registro.info("> %s", linha)
         partes = linha.split(None, 1)
         if not partes[0].startswith("/"):
             self.tela.imprimir(("  Os comandos começam com /. Digite /ajuda para ver a lista.", FRACO))
@@ -319,6 +332,8 @@ class App(Execucao):
             self.customizar(partes[1].strip().lower() if len(partes) > 1 else "")
         elif nome == "atualizar":
             self.atualizar(partes[1] if len(partes) > 1 else "")
+        elif nome == "log":
+            self.abrir_log()
         elif nome == "diagnostico":
             self.diagnosticar()
         elif nome == "limpar":
@@ -327,10 +342,22 @@ class App(Execucao):
         elif nome == "sair":
             self.sair = True
 
+    def abrir_log(self):
+        if not os.path.isfile(registro.ARQUIVO):
+            self.tela.imprimir(("  Ainda não há registro: %s" % registro.ARQUIVO, FRACO))
+        else:
+            try:
+                os.startfile(registro.ARQUIVO)  # abre no Bloco de Notas
+                self.tela.imprimir(("  √ ", BOM), "Registro aberto", ("  " + registro.ARQUIVO, FRACO))
+            except (AttributeError, OSError):  # fora do Windows, ou sem programa para .txt
+                self.tela.imprimir(("  Registro: ", FRACO), registro.ARQUIVO)
+        self.tela.imprimir()
+
     def diagnosticar(self):
         self.tela.imprimir(("  App v%s (%d bits) · Python %s · %s" % (self.versao, self.bits, platform.python_version(), platform.platform()), FRACO))
         self.mostrar_andamento("Testando a conexão com o SAP...", cancelavel=False)
         for passo, resultado, ok in sap.diagnosticar():
+            registro.info("diagnóstico · %s · %s · %s", passo, "ok" if ok else "FALHOU", resultado)
             self.tela.imprimir(("  √ " if ok else "  × ", BOM if ok else RUIM), passo, ("  " + resultado, FRACO))
         self.tela.imprimir()
 
@@ -368,6 +395,7 @@ class App(Execucao):
             self.mostrar_andamento("Baixando a v%s (%s)..." % (publicada, ramo), cancelavel=False)
             trocados, lancador_mudou = atualizador.instalar(self.raiz, self.versao_numero, ramo)
         except atualizador.ErroAtualizacao as erro:
+            registro.erro("/atualizar", erro)
             self.tela.imprimir(("  × %s" % erro, RUIM))
             self.tela.imprimir()
             return
@@ -375,6 +403,8 @@ class App(Execucao):
             self.tela.imprimir(("  √ ", BOM), "Você já está com a versão %s" % nome, ("  v" + self.versao_numero, FRACO))
             self.tela.imprimir()
             return
+        self.nova_versao = None  # já baixada: o aviso sai da linha de dica
+        registro.info("atualizado da v%s para a v%s (%s, %d arquivos)", self.versao_numero, publicada, ramo, len(trocados))
         self.tela.imprimir(("  √ ", BOM), "Atualizado da v%s para a v%s" % (self.versao_numero, publicada),
                            ("  branch %s · %d arquivos" % (ramo, len(trocados)), FRACO))
         self.tela.imprimir(("  Feche e abra o app de novo para usar a versão nova.", TITULO))
@@ -388,6 +418,7 @@ class App(Execucao):
         try:
             criados = atalho.criar(self.raiz)
         except atalho.ErroAtalho as erro:
+            registro.erro("/atalho", erro)
             self.tela.imprimir(("  × %s" % erro, RUIM))
             self.tela.imprimir()
             return
@@ -406,6 +437,7 @@ class App(Execucao):
         try:
             dados = credenciais.ler()
         except credenciais.ErroCredenciais as erro:
+            registro.erro("/login: sap.ini", erro)
             problema, _, como_resolver = str(erro).partition("\n")
             self.tela.imprimir(("  × " + problema, RUIM))
             for linha in como_resolver.splitlines():
@@ -418,6 +450,7 @@ class App(Execucao):
             try:
                 apagada = cofre.esquecer(usuario)
             except cofre.ErroCofre as erro:
+                registro.erro("/login --esquecer", erro)
                 self.tela.imprimir(("  × %s" % erro, RUIM))
             else:
                 if apagada:
@@ -435,6 +468,7 @@ class App(Execucao):
         try:
             guardada = cofre.ler(usuario)
         except cofre.ErroCofre as erro:
+            registro.erro("/login: ler a senha guardada", erro)
             self.tela.imprimir(("  × %s" % erro, RUIM))
             guardada = ""
         if guardada:
@@ -449,6 +483,7 @@ class App(Execucao):
         try:
             cofre.guardar(dados["usuario"], senha)
         except cofre.ErroCofre as erro:
+            registro.erro("/login --senha", erro)
             self.tela.imprimir(("  × %s" % erro, RUIM))
             self.tela.imprimir()
             return
@@ -466,8 +501,11 @@ class App(Execucao):
 
         avisar("Conectando ao SAP...")
         try:
-            self.tela.imprimir(("  √ ", BOM), sap.fazer_login(dict(dados, senha=senha), avisar))
+            resultado = sap.fazer_login(dict(dados, senha=senha), avisar)
+            registro.info("login ok (senha %s)", origem)
+            self.tela.imprimir(("  √ ", BOM), resultado)
         except Exception as erro:
+            registro.erro("/login", erro)
             self.tela.imprimir(("  × %s" % erro, RUIM))
             if origem == "guardada":
                 self.tela.imprimir(("  Se a senha do SAP mudou, guarde a nova com /login --senha.", FRACO))
@@ -533,7 +571,10 @@ class App(Execucao):
             if atual:  # já com argumentos: continua mostrando para que serve o comando
                 linhas.append([("  /" + atual.nome.ljust(self.coluna), DESTAQUE), "  " + atual.descricao])
             else:
-                linhas.append([("  / para comandos · Ctrl+C para sair", FRACO)])
+                dica = [("  / para comandos · Ctrl+C para sair", FRACO)]
+                if self.nova_versao:
+                    dica += [("   ·   ", FRACO), ("v%s disponível" % self.nova_versao, DESTAQUE), (": /atualizar", FRACO)]
+                linhas.append(dica)
         for indice, comando in enumerate(sugestoes):
             nome = "  /" + comando.nome.ljust(self.coluna) + "  "
             if indice == min(self.escolhida, len(sugestoes) - 1):

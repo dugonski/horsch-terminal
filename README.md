@@ -78,6 +78,7 @@ Para testar sem SAP, abra com `python main.py --simular`.
 | `/atalho`      | Cria o atalho com o ícone da HORSCH na Área de Trabalho e no Menu Iniciar |
 | `/atualizar`   | Instala a versão mais nova (`--dev`: versão em teste; `--main`: volta à publicada) |
 | `/customizar`  | Muda o estilo da logo: `/customizar fill` ou `/customizar hollow` |
+| `/log`         | Abre o registro do app, para mandar quando algo der errado |
 | `/diagnostico` | Testa a conexão com o SAP passo a passo |
 | `/ajuda`       | Mostra os comandos |
 | `/limpar`      | Limpa a tela |
@@ -232,6 +233,11 @@ em texto puro. Rode `/login --senha` e apague essa linha do arquivo.
 
 Depois de atualizar, feche e abra o app de novo.
 
+Ao abrir, o app confere sozinho, em segundo plano, se a `main` tem uma versão mais
+nova. Se tiver, a linha de dica embaixo da caixa mostra
+`v0.12.0-alpha disponível: /atualizar`. Sem acesso ao GitHub, nada aparece e o app
+abre normalmente.
+
 - Configurações, histórico e macros que você criou não são tocados, e o app nunca
   apaga arquivos (o que só existia na `dev` continua na pasta ao voltar para a `main`).
 - Antes de trocar, cada arquivo é copiado para `.horsch-terminal\backup\v<versão anterior>`.
@@ -250,6 +256,7 @@ e por isso sobrevivem às atualizações:
 | `preferencias.ini` | Estilo da logo escolhido em `/customizar` |
 | `historico.txt`    | Últimos 200 comandos, para as setas |
 | `backup\`          | Cópias dos arquivos trocados pelo `/atualizar` |
+| `log.txt`          | Registro do app: comandos, macros e erros com o rastro (até ~1 MB; o anterior vira `log.1.txt`). Nunca guarda senhas |
 
 ## Problemas comuns
 
@@ -261,6 +268,7 @@ e por isso sobrevivem às atualizações:
 | "feche o arquivo no Excel" | A planilha está aberta; feche e rode de novo. |
 | Erro no `/atualizar` | A rede pode estar bloqueando o GitHub; baixe o zip pela página de Releases. |
 | "elemento ... não encontrado na tela do SAP" | A tela do SAP é diferente da esperada pela macro; mande um print da tela e a mensagem. |
+| Qualquer erro estranho, ou o app fechou sozinho | Rode `/log`: ele abre o registro no Bloco de Notas. Mande o arquivo (ou o trecho do horário do erro) junto com a descrição. |
 
 ## Desenvolvimento
 
@@ -282,9 +290,11 @@ e por isso sobrevivem às atualizações:
 | `src/credenciais.py`, `src/preferencias.py`, `src/historico.py` | Arquivos do usuário |
 | `src/cofre.py` | Senha do SAP no Gerenciador de Credenciais do Windows |
 | `src/logo.py` | Logo do topo |
+| `src/registro.py` | Registro (`log.txt`) e o `/log` |
+| `tests/` | Testes automáticos |
 | `src/atalho.py`, `assets/horsch-terminal.ico` | `/atalho` e o ícone |
 | `macros/` | Uma macro por arquivo |
-| `.github/` | Workflow que confere e empacota o app, e gera o changelog das Releases |
+| `.github/` | Workflow que testa e empacota o app, changelog das Releases e checagem de versão |
 
 ### Branches e versões
 
@@ -298,6 +308,19 @@ e por isso sobrevivem às atualizações:
 
 Os commits seguem o padrão `tipo: descrição` (`feat:`, `fix:`, `style:`, `refactor:`,
 `docs:`, `ci:`, `chore:`), que também organiza o changelog.
+
+### Testes
+
+Os testes usam só a biblioteca padrão e o SAP simulado, numa pasta de usuário
+temporária (não tocam no seu `sap.ini`, histórico ou log). Na pasta do app:
+
+    python -m unittest discover -s tests -t . -v
+
+O GitHub Actions roda os testes em todo PR, no Windows e no Python 3.8, e confere a versão:
+
+- **PR para a `main`**: falha se o `VERSAO` do `main.py` não for maior que o da `main`
+  (sem isso, o `/atualizar` não percebe a mudança).
+- **Tag da release**: falha se a tag não for `v` + o `VERSAO` do `main.py`.
 
 ### Criar uma macro
 
