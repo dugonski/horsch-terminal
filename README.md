@@ -291,9 +291,10 @@ e por isso sobrevivem às atualizações:
 | `src/cofre.py` | Senha do SAP no Gerenciador de Credenciais do Windows |
 | `src/logo.py` | Logo do topo |
 | `src/registro.py` | Registro (`log.txt`) e o `/log` |
+| `tests/` | Testes automáticos |
 | `src/atalho.py`, `assets/horsch-terminal.ico` | `/atalho` e o ícone |
 | `macros/` | Uma macro por arquivo |
-| `.github/` | Workflow que confere e empacota o app, e gera o changelog das Releases |
+| `.github/` | Workflow que testa e empacota o app, changelog das Releases e checagem de versão |
 
 ### Branches e versões
 
@@ -307,6 +308,19 @@ e por isso sobrevivem às atualizações:
 
 Os commits seguem o padrão `tipo: descrição` (`feat:`, `fix:`, `style:`, `refactor:`,
 `docs:`, `ci:`, `chore:`), que também organiza o changelog.
+
+### Testes
+
+Os testes usam só a biblioteca padrão e o SAP simulado, numa pasta de usuário
+temporária (não tocam no seu `sap.ini`, histórico ou log). Na pasta do app:
+
+    python -m unittest discover -s tests -t . -v
+
+O GitHub Actions roda os testes em todo PR, no Windows e no Python 3.8, e confere a versão:
+
+- **PR para a `main`**: falha se o `VERSAO` do `main.py` não for maior que o da `main`
+  (sem isso, o `/atualizar` não percebe a mudança).
+- **Tag da release**: falha se a tag não for `v` + o `VERSAO` do `main.py`.
 
 ### Criar uma macro
 
