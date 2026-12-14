@@ -17,12 +17,17 @@ class Comando:
         self.nome, self.descricao, self.macro = nome, descricao, macro
 
 
+# Macros substituídas por outras. O /atualizar nunca apaga arquivos, então elas podem
+# continuar na pasta de quem atualizou: são ignoradas para não duplicar o comando.
+MACROS_ANTIGAS = {"pdfs_md04"}  # virou pdfs_mm03
+
+
 def carregar_macros(pasta):
-    """Cada arquivo .py em macros/ é uma macro (veja macros/pdfs_md04.py)."""
+    """Cada arquivo .py em macros/ é uma macro (veja macros/pdfs_mm03.py)."""
     macros = []
     for caminho in sorted(glob.glob(os.path.join(pasta, "*.py"))):
         nome = os.path.splitext(os.path.basename(caminho))[0]
-        if nome.startswith("_"):
+        if nome.startswith("_") or nome in MACROS_ANTIGAS:
             continue
         especificacao = importlib.util.spec_from_file_location("macros_" + nome, caminho)
         modulo = importlib.util.module_from_spec(especificacao)

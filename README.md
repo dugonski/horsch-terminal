@@ -17,7 +17,7 @@ numa janela separada, sem atrapalhar a que você está usando.
 - [Instalação](#instalação)
 - [Como usar](#como-usar)
 - [Comandos](#comandos)
-- [PDFs da MD04 (`/pdfs`)](#pdfs-da-md04-pdfs)
+- [PDFs da MM03 (`/pdfs`)](#pdfs-da-mm03-pdfs)
 - [Preços de compra (`/precos`)](#preços-de-compra-precos)
 - [Estoque por texto breve (`/estoque`)](#estoque-por-texto-breve-estoque)
 - [Login automático (`/login`)](#login-automático-login)
@@ -71,7 +71,7 @@ Para testar sem SAP, abra com `python main.py --simular`.
 
 | Comando        | O que faz |
 |----------------|-----------|
-| `/pdfs`        | Abre no navegador o PDF de cada part number (MD04, centro 8500) |
+| `/pdfs`        | Abre no navegador o PDF de cada part number (MM03) |
 | `/precos`      | Preço do pedido de compra mais recente de cada part number (ME2M, centro 8500) |
 | `/estoque`     | Procura materiais pelo texto breve (ex.: `*dt(2)*`) e mostra o estoque disponível |
 | `/login`       | Abre o SAP e faz login com as credenciais salvas |
@@ -84,13 +84,13 @@ Para testar sem SAP, abra com `python main.py --simular`.
 | `/limpar`      | Limpa a tela |
 | `/sair`        | Fecha o app |
 
-## PDFs da MD04 (`/pdfs`)
+## PDFs da MM03 (`/pdfs`)
 
-Abre no navegador o PDF de cada part number, pela MD04 do centro 8500.
+Abre no navegador o PDF (desenho) de cada part number, direto pela MM03.
 
     /pdfs 60103019 60217124
 
-Roda todos os part numbers numa janela nova do SAP (como `/omd04`) e fecha essa
+Roda todos os part numbers numa janela nova do SAP (como `/omm03`) e fecha essa
 janela no fim, mesmo se algum item falhar ou você cancelar.
 
 Também aceita uma planilha `.xlsx`: `/pdfs C:\caminho\lista.xlsx`, ou `/pdfs`,
@@ -325,7 +325,7 @@ O GitHub Actions roda os testes em todo PR, no Windows e no Python 3.8, e confer
 ### Criar uma macro
 
 Cada arquivo `.py` em `macros` é uma macro e vira um comando sozinho. Copie
-`macros/pdfs_md04.py`, troque `COMANDO`, `TITULO` e `DESCRICAO` e escreva os passos
+`macros/pdfs_mm03.py`, troque `COMANDO`, `TITULO` e `DESCRICAO` e escreva os passos
 em `por_item(sap, item)`. Os passos gravados pelo SAP em VBA viram:
 
 | VBA                                         | Aqui |
