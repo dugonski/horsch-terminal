@@ -19,7 +19,7 @@ numa janela separada, sem atrapalhar a que você está usando.
 - [Comandos](#comandos)
 - [PDFs da MM03 (`/pdfs`)](#pdfs-da-mm03-pdfs)
 - [Preços de compra (`/precos`)](#preços-de-compra-precos)
-- [Estoque por texto breve (`/estoque`)](#estoque-por-texto-breve-estoque)
+- [Estoque (`/estoque`)](#estoque-estoque)
 - [Login automático (`/login`)](#login-automático-login)
 - [Atualização (`/atualizar`)](#atualização-atualizar)
 - [Arquivos do usuário](#arquivos-do-usuário)
@@ -73,7 +73,7 @@ Para testar sem SAP, abra com `python main.py --simular`.
 |----------------|-----------|
 | `/pdfs`        | Abre no navegador o PDF de cada part number (MM03) |
 | `/precos`      | Preço do pedido de compra mais recente de cada part number (ME2M, centro 8500) |
-| `/estoque`     | Procura materiais pelo texto breve (ex.: `*dt(2)*`) e mostra o estoque disponível |
+| `/estoque`     | Estoque disponível por part number ou pelo texto breve (ex.: `*dt(2)*`) |
 | `/login`       | Abre o SAP e faz login com as credenciais salvas |
 | `/atalho`      | Cria o atalho com o ícone da HORSCH na Área de Trabalho e no Menu Iniciar |
 | `/atualizar`   | Instala a versão mais nova (`--dev`: versão em teste; `--main`: volta à publicada) |
@@ -152,11 +152,28 @@ Para isso, a lista da ME2M precisa ter a coluna **Material**: inclua-a no layout
 (Alterar layout, Ctrl+F8) e salve como layout padrão. Sem ela, o app avisa e
 consulta um part number por vez, com o mesmo resultado, só mais devagar.
 
-## Estoque por texto breve (`/estoque`)
+## Estoque (`/estoque`)
 
-Procura materiais pelo texto breve e mostra o estoque disponível dos que têm estoque.
+Mostra o estoque disponível por **part number** ou pelo **texto breve**. A lista
+pode misturar os dois (cole uma coluna do Excel, um por linha).
 
+    /estoque 60126038 60126040
     /estoque *dt(2)*
+
+### Por part number
+
+Um item só com números (ex.: `60126038`) é um part number. Todos os part numbers da
+lista vão **numa consulta só da LX02**, pela seleção múltipla de material:
+
+    √ 60126038  CABO EXT. DT(2) 1000        4 PEÇ
+    √ 60000000  sem estoque disponível no depósito 850
+
+- O estoque é somado por material; posições **PERDA** não contam.
+- O Ctrl+V traz part number, texto breve e quantidade, na ordem da lista, **inclusive
+  os sem estoque** (quantidade 0).
+- Se a LX02 falhar, o app avisa e consulta um por um na LS24.
+
+### Por texto breve
 
 1. Pesquisa o texto na busca de material (F4) da LS24, só em português. Sem
    asteriscos, procura em qualquer parte: `cabo ext` vira `*cabo ext*`.
@@ -173,12 +190,13 @@ A LS24 e a LX02 sempre consultam o **depósito 850** e o **centro 8500**.
 
     /estoque C:\caminho\buscas.xlsx
 
-- As buscas vêm da **coluna A** da primeira aba, uma por linha. A linha 1 só é pulada
-  se for um título como **Busca**, **Pesquisa**, **Texto** ou **Material**, porque
-  uma busca como `cabo ext` também não tem números.
+- Os part numbers ou buscas vêm da **coluna A** da primeira aba, um por linha. A linha
+  1 só é pulada se for um título como **PN**, **Part number**, **Busca**, **Texto** ou
+  **Material**, porque uma busca como `cabo ext` também não tem números.
 - A tela mostra a mesma tabela de sempre, e o resultado é gravado numa planilha nova
   na mesma pasta, **`buscas - estoque.xlsx`**, com as colunas Busca, Material, Texto
-  breve, Estoque disponível e UMB. Só entram os materiais com estoque.
+  breve, Estoque disponível e UMB. Das buscas por texto, só entram os materiais com
+  estoque; os part numbers entram todos, com 0 quando não há estoque.
 - A planilha de entrada não é alterada e pode continuar aberta no Excel. A de
   resultado é substituída a cada execução; se ela estiver aberta, feche antes.
 

@@ -57,9 +57,12 @@ class Execucao:
         vírgula pode ser decimal numa coluna de preço ao lado)."""
         if getattr(self.ativa, "TEXTO_LIVRE", False):
             # Cada linha é um item inteiro, com espaços (ex.: uma busca como "*cabo ext*").
+            # A macro pode dividir a linha com dividir() (ex.: vários part numbers numa linha).
+            dividir = getattr(self.ativa, "dividir", lambda linha: [linha])
             for linha in texto.splitlines():
-                if linha.strip() and linha.strip() not in self.itens:
-                    self.itens.append(linha.strip())
+                for item in dividir(linha.strip()) if linha.strip() else []:
+                    if item not in self.itens:
+                        self.itens.append(item)
             return
         if primeira_coluna:
             for linha in texto.splitlines():
@@ -132,8 +135,8 @@ class Execucao:
             registro.erro("/%s: item %s" % (macro.COMANDO, item), erro)
             self.tela.imprimir(("  × ", RUIM), item.ljust(largura_do_item), ("  %s" % erro, RUIM))
 
-        # por_lote() trata todos os itens de uma vez e devolve {item: resultado ou exceção}.
-        # Se ele não conseguir, a macro segue item a item com por_item().
+        # por_lote() trata os itens de uma vez e devolve {item: resultado ou exceção}; os
+        # itens que ele não devolver seguem com por_item(). Se ele falhar, vão todos um a um.
         pendentes = list(itens)
         if preparada and itens and hasattr(macro, "por_lote"):
             self.mostrar_andamento("Consultando %d %s..." % (total, macro.ROTULO), cancelavel=False)
@@ -146,6 +149,9 @@ class Execucao:
             if lote is not None:
                 pendentes = []
                 for item in itens:
+                    if item not in lote:
+                        pendentes.append(item)
+                        continue
                     retorno = lote.get(item)
                     if isinstance(retorno, Exception):
                         falhar(item, retorno)

@@ -1,5 +1,9 @@
-"""Procura materiais pelo texto breve (ex.: *dt(2)*) e mostra o estoque disponível de cada um.
+"""Estoque disponível por part number ou pelo texto breve (ex.: *dt(2)*).
 
+Part numbers (só números, como 60126038) vão todos numa consulta só da LX02, filtrada
+pelos materiais (seleção múltipla); se a LX02 falhar, cada um é consultado na LS24.
+
+Busca por texto breve:
 1. Na LS24, abre a busca de material (F4) e pesquisa o texto breve com curingas.
 2. Fica só com os resultados em português.
 3. Estoque disponível:
@@ -23,13 +27,14 @@ from src.tela import BOM, FRACO, RUIM
 
 COMANDO = "estoque"
 TITULO = "Estoque"
-DESCRICAO = "Procura materiais pelo texto breve (ex.: *dt(2)*) e mostra o estoque disponível"
-ROTULO = "buscas"
-ROTULO_SINGULAR = "busca"
+DESCRICAO = "Estoque disponível por part number ou pelo texto breve (ex.: *dt(2)*)"
+ROTULO = "itens"
+ROTULO_SINGULAR = "item"
 TEXTO_LIVRE = True  # a busca vai inteira, mesmo com espaços
 # Na planilha de entrada, a linha 1 só é cabeçalho se for um destes títulos (uma busca
 # como "cabo ext" não tem números e não pode ser confundida com cabeçalho).
-CABECALHOS = ("busca", "buscas", "pesquisa", "texto", "texto breve", "descricao", "descrição", "material", "materiais")
+CABECALHOS = ("busca", "buscas", "pesquisa", "texto", "texto breve", "descricao", "descrição", "material", "materiais",
+              "pn", "pns", "part number", "part numbers", "partnumber", "codigo", "código")
 PLANILHA_NOVA = True  # o resultado vai para "<planilha> - estoque.xlsx"; a de entrada não muda
 
 IDIOMA = "PT"
@@ -38,6 +43,9 @@ DEPOSITO = "850"  # nº do depósito (sistema de depósito)
 # Campos fixados na tela inicial de cada transação: (id, valor).
 SELECAO_LS24 = (("wnd[0]/usr/ctxtRL01S-LGNUM", DEPOSITO), ("wnd[0]/usr/ctxtRL01S-WERKS", CENTRO))
 SELECAO_LX02 = (("wnd[0]/usr/ctxtS1_LGNUM", DEPOSITO), ("wnd[0]/usr/ctxtWERKS-LOW", CENTRO))
+# Material na LX02: seleção múltipla com os part numbers da lista.
+CAMPO_MATERIAL_LX02 = "wnd[0]/usr/ctxtS1_MATNR-LOW"
+SELECAO_MATERIAL_LX02 = "wnd[0]/usr/btn%_S1_MATNR_%_APP_%-VALU_PUSH"
 # Posição de depósito: fica vazia, para a consulta pegar todas as posições.
 POSICAO_LX02 = "wnd[0]/usr/ctxtS1_LGPLA-LOW"
 SEPARADOR_DECIMAL = ","  # quantidades no formato do SAP em português (4,000 = quatro)
@@ -83,7 +91,40 @@ def fim(sap):
     sap.fechar()
 
 
+def eh_pn(item):
+    """Part number: só números (60126038, 00347357). Qualquer outra coisa é texto breve."""
+    return bool(re.fullmatch(r"\d{6,18}", item.strip()))
+
+
+def dividir(linha):
+    """Vários part numbers na mesma linha ("60126038 60126040") viram itens separados;
+    uma busca por texto ("cabo ext 1000") continua inteira."""
+    partes = [parte for parte in re.split(r"[\s,;]+", linha) if parte]
+    return partes if len(partes) > 1 and all(eh_pn(parte) for parte in partes) else [linha]
+
+
+def por_lote(sap, itens):
+    """Todos os part numbers da lista numa consulta só da LX02. As buscas por texto
+    não vêm aqui: seguem uma por uma com por_item()."""
+    pns = [item for item in itens if eh_pn(item)]
+    if not pns:
+        return {}
+    inicio = time.monotonic()
+    andamento("Consultando %d part numbers na LX02..." % len(pns))
+    estoques = estoques_por_pn_lx02(sap, pns)
+    segundos = time.monotonic() - inicio
+    resultado = {pn: EstoquePn(pn, estoques.get(_chave(pn)), "LX02", segundos) for pn in pns}
+    EstoquePn.ajustar_colunas(list(resultado.values()))
+    return resultado
+
+
 def por_item(sap, busca):
+    if eh_pn(busca):  # só quando a LX02 não deu: um por um na LS24
+        inicio = time.monotonic()
+        andamento("Estoque de %s na LS24..." % busca)
+        quantidade, unidade = _estoque(sap, busca)
+        item = Item(busca, "", quantidade, unidade) if quantidade else None
+        return EstoquePn(busca, item, "LS24", time.monotonic() - inicio)
     padrao = busca if "*" in busca else "*%s*" % busca
     inicio = time.monotonic()
     andamento("Procurando %s..." % padrao)
@@ -278,11 +319,9 @@ def somar_estoque(linhas):
 def estoques_lx02(sap, padrao):
     """[Item] dos materiais cujo texto breve casa com o padrão, com o estoque
     disponível somado das posições de depósito (menos as ignoradas)."""
-    sap.texto("wnd[0]/tbar[0]/okcd", "/nlx02")
-    sap.tecla("wnd[0]", 0)
-    _fixar_selecao(sap, SELECAO_LX02, "LX02")
-    if sap.existe(POSICAO_LX02):
-        sap.texto(POSICAO_LX02, "")
+    _abrir_lx02(sap)
+    if sap.existe(CAMPO_MATERIAL_LX02):
+        sap.texto(CAMPO_MATERIAL_LX02, "")
     sap.clicar("wnd[0]/tbar[1]/btn[8]")  # Executar
     if sap.grade() is None:
         _, texto = sap.status()
@@ -301,6 +340,36 @@ def estoques_lx02(sap, padrao):
     grade = sap.grade()
     if grade is None:
         raise ErroSap("a lista da LX02 sumiu depois do filtro")
+    estoques = _somar_lx02(grade)
+    return sorted(estoques.values(), key=lambda item: (item.texto, item.material))
+
+
+def estoques_por_pn_lx02(sap, pns):
+    """{chave do material: Item} só dos part numbers com estoque disponível."""
+    _abrir_lx02(sap)
+    sap.texto(CAMPO_MATERIAL_LX02, "")
+    sap.selecao_multipla(SELECAO_MATERIAL_LX02, pns)
+    sap.clicar("wnd[0]/tbar[1]/btn[8]")  # Executar
+    grade = sap.grade()
+    if grade is None:
+        tipo, texto = sap.status()
+        # Sem nenhuma posição com estoque, a LX02 só avisa na barra de status.
+        if tipo != "E" and _sem_acento(texto or "").startswith(("nenhum", "nao ", "no ")):
+            return {}
+        raise ErroSap(texto or "a LX02 não mostrou a lista de estoque")
+    return _somar_lx02(grade)
+
+
+def _abrir_lx02(sap):
+    sap.texto("wnd[0]/tbar[0]/okcd", "/nlx02")
+    sap.tecla("wnd[0]", 0)
+    _fixar_selecao(sap, SELECAO_LX02, "LX02")
+    if sap.existe(POSICAO_LX02):
+        sap.texto(POSICAO_LX02, "")
+
+
+def _somar_lx02(grade):
+    """{chave do material: Item} com o estoque disponível somado por material."""
     colunas = _colunas_da_grade(grade.colunas(), COLUNAS_LX02)
     # Centro e depósito, se estiverem na lista: confere linha a linha além da seleção.
     extras = _colunas_da_grade(grade.colunas(), CONFERIDAS_LX02, obrigatorias=False)
@@ -319,7 +388,7 @@ def estoques_lx02(sap, padrao):
         item = estoques.setdefault(_chave(material), Item(material, " ".join(linha[colunas["texto"]].split()), 0.0, ""))
         item.quantidade += quantidade
         item.unidade = item.unidade or linha[colunas["unidade"]]
-    return sorted(estoques.values(), key=lambda item: (item.texto, item.material))
+    return estoques
 
 
 def _linha_do_texto_breve(lista):
@@ -393,6 +462,50 @@ class Busca:
         return texto
 
 
+class EstoquePn:
+    """Estoque de um part number. item é None quando não há estoque disponível."""
+    por_pn, aviso = True, ""
+    LARGURA_DO_TEXTO = 40
+
+    def __init__(self, pn, item, metodo, segundos=0.0):
+        self.pn, self.item, self.metodo, self.segundos = pn, item, metodo, segundos
+        self.padrao = pn
+        self.largura_do_texto, self.largura_do_numero = self.LARGURA_DO_TEXTO, 0
+
+    @property
+    def itens(self):
+        return [self.item] if self.item else []
+
+    @property
+    def com_estoque(self):
+        return [self.item] if self.item and self.item.quantidade else []
+
+    @property
+    def quantidade_texto(self):
+        return self.item.quantidade_texto() if self.com_estoque else "0"
+
+    @classmethod
+    def ajustar_colunas(cls, resultados):
+        """Consulta única: colunas com a largura do maior texto e do maior número."""
+        if not resultados:
+            return
+        texto = min(cls.LARGURA_DO_TEXTO, max(len(r.item.texto) if r.item else 0 for r in resultados))
+        numero_ = max(len(r.quantidade_texto) for r in resultados)
+        for resultado in resultados:
+            resultado.largura_do_texto, resultado.largura_do_numero = texto, numero_
+
+    def __str__(self):
+        if not self.com_estoque:
+            return "sem estoque disponível no depósito %s" % DEPOSITO
+        texto = self.item.texto
+        if len(texto) > self.largura_do_texto:
+            texto = texto[:self.largura_do_texto - 1] + "…"
+        colunas = [self.item.quantidade_texto().rjust(self.largura_do_numero) + " " + self.item.unidade]
+        if self.largura_do_texto and texto:
+            colunas.insert(0, texto.ljust(self.largura_do_texto))
+        return "  ".join(colunas)
+
+
 def concluir(linhas, resultados):
     """Tabela dos materiais com estoque (e dos que deram erro) e cópia para o Ctrl+V."""
     from src import area_de_transferencia
@@ -400,6 +513,11 @@ def concluir(linhas, resultados):
     saida, copia = [], []
     for busca in (resultados.get(linha) for linha in dict.fromkeys(linhas)):
         if not busca:
+            continue
+        if getattr(busca, "por_pn", False):
+            # Part number: já saiu na própria linha; na cópia entra mesmo sem estoque (0).
+            texto = busca.item.texto if busca.item else ""
+            copia.append("%s\t%s\t%s" % (busca.pn, texto, busca.quantidade_texto))
             continue
         if busca.aviso:
             saida.append([("    " + busca.aviso, FRACO)])
@@ -425,13 +543,18 @@ def concluir(linhas, resultados):
 def preencher_planilha(caminho, linhas, cabecalho, resultados):
     """Mostra a mesma tabela da tela e grava os materiais com estoque em
     "<planilha> - estoque.xlsx", na mesma pasta: busca, material, texto breve,
-    quantidade e unidade."""
+    quantidade e unidade. Part numbers entram mesmo sem estoque (quantidade 0)."""
     from src import planilha
 
     saida = concluir([busca for _, busca in linhas], resultados)
     dados = []
     for busca in dict.fromkeys(busca for _, busca in linhas):
         resultado = resultados.get(busca)
+        if getattr(resultado, "por_pn", False):
+            item = resultado.item
+            dados.append((busca, busca, item.texto if item else "", round(item.quantidade, 3) if item else 0,
+                          item.unidade if item else ""))
+            continue
         for item in resultado.com_estoque if resultado else []:
             dados.append((resultado.padrao, item.material, item.texto, round(item.quantidade, 3), item.unidade))
     if not dados:

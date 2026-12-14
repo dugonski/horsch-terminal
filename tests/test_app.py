@@ -20,7 +20,9 @@ class TecladoFalso:
         return teclas
 
 
-class TestApp(unittest.TestCase):
+class ComApp(unittest.TestCase):
+    """App de verdade, com a tela indo para um texto e a área de transferência falsa."""
+
     def setUp(self):
         self.saida = io.StringIO()
         self.redirecionar = contextlib.redirect_stdout(self.saida)
@@ -38,6 +40,8 @@ class TestApp(unittest.TestCase):
         for letra in texto:
             self.app.tecla_no_comando(letra)
 
+
+class TestApp(ComApp):
     # ---- colagem ----
 
     def test_lista_colada_junto_do_comando(self):
@@ -93,3 +97,15 @@ class TestApp(unittest.TestCase):
         self.assertNotIn(senha, self.saida.getvalue())
         self.assertIn("•" * len(senha), self.saida.getvalue())
         self.assertNotIn(senha, "\n".join(historico.ler()))
+
+
+class TestEstoqueNoApp(ComApp):
+    def test_pns_e_texto_na_mesma_lista(self):
+        self.digitar("/estoque 60126038 60126040")
+        self.app.tecla_no_comando("enter")
+        self.app.executar_se_nao_for_colagem(TecladoFalso(list("*dt(2)*") + ["enter"]))
+        self.assertEqual(self.app.itens, ["60126038", "60126040", "*dt(2)*"])
+        self.app.tecla_na_lista("enter", 1.0)
+        saida = self.saida.getvalue()
+        self.assertIn("Concluído · 3 de 3", saida)
+        self.assertNotIn("consultando um por vez", saida)

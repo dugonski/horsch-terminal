@@ -62,3 +62,48 @@ class TestEstoque(unittest.TestCase):
     def test_cabecalho_da_planilha(self):
         self.assertIn("busca", estoque.CABECALHOS)
         self.assertNotIn("cabo ext", estoque.CABECALHOS)
+
+
+class TestEstoquePorPn(unittest.TestCase):
+    def test_reconhece_part_number(self):
+        self.assertTrue(estoque.eh_pn("60126038"))
+        self.assertTrue(estoque.eh_pn("00347357"))
+        self.assertFalse(estoque.eh_pn("*dt(2)*"))
+        self.assertFalse(estoque.eh_pn("cabo ext 1000"))
+        self.assertEqual(estoque.dividir("60126038 60126040, 00347357"), ["60126038", "60126040", "00347357"])
+        self.assertEqual(estoque.dividir("cabo ext 1000"), ["cabo ext 1000"])
+
+    def test_consulta_unica_na_lx02(self):
+        sessao = SessaoGravando()
+        resultado = estoque.por_lote(sessao, ["60126038", "*dt(2)*", "347357", "60000000"])
+        self.assertEqual(set(resultado), {"60126038", "347357", "60000000"})  # a busca por texto fica de fora
+        self.assertEqual(sessao.preenchidos["wnd[0]/usr/ctxtS1_LGNUM"], "850")
+        self.assertEqual(sessao.preenchidos["wnd[0]/usr/ctxtWERKS-LOW"], "8500")
+        self.assertEqual(sessao._lote, ["60126038", "347357", "60000000"])
+        self.assertEqual(resultado["60126038"].item.quantidade, 4)  # sem a posição PERDA
+        self.assertEqual(resultado["347357"].item.quantidade, 10)  # zeros à esquerda não importam
+        self.assertIsNone(resultado["60000000"].item)
+        self.assertIn("sem estoque", str(resultado["60000000"]))
+        self.assertIn("CABO EXT. DT(2) 1000", str(resultado["60126038"]))
+
+    def test_sem_lote_nao_consulta(self):
+        self.assertEqual(estoque.por_lote(SessaoGravando(), ["*dt(2)*"]), {})
+
+    def test_um_por_um_na_ls24(self):
+        resultado = estoque.por_item(SessaoGravando(), "60126040")
+        self.assertEqual((resultado.metodo, resultado.item.quantidade), ("LS24", 12))
+
+    def test_ctrl_v_e_planilha_incluem_pn_sem_estoque(self):
+        resultado = estoque.por_lote(SessaoGravando(), ["60126038", "60000000"])
+        copiado = []
+        with mock.patch("src.area_de_transferencia.copiar", side_effect=lambda texto: copiado.append(texto) or True):
+            saida = estoque.concluir(["60126038", "60000000"], resultado)
+        self.assertEqual(copiado[0].split("\n"), ["60126038\tCABO EXT. DT(2) 1000\t4", "60000000\t\t0"])
+        self.assertEqual(saida, ["Conteúdo copiado para o Ctrl+V"])
+        pasta = tempfile.mkdtemp()
+        entrada = os.path.join(pasta, "pns.xlsx")
+        planilha.criar(entrada, ("PN",), [("60126038",), ("60000000",)])
+        with mock.patch("src.area_de_transferencia.copiar", return_value=True):
+            estoque.preencher_planilha(entrada, [(2, "60126038"), (3, "60000000")], {"A": "PN"}, resultado)
+        linhas = planilha.ler(os.path.join(pasta, "pns - estoque.xlsx"))
+        self.assertEqual(linhas[3], {"A": "60000000", "B": "60000000", "D": "0"})  # sem estoque: 0
