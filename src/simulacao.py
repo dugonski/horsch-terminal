@@ -54,12 +54,15 @@ class GradeDeColunasSimulada:
 class GradeLX02Simulada:
     """Lista de estoques da LX02, filtrada ou não pelo texto breve."""
 
-    def __init__(self, posicoes, catalogo, filtro):
+    def __init__(self, posicoes, catalogo, filtro, materiais=()):
         textos = {material: texto for texto, idioma, material in catalogo if idioma == "PT"}
         self._linhas = [{"LGPLA": posicao, "MATNR": material, "MAKTX": textos.get(material, ""), "VERME": quantidade,
                          "MEINS": "PEÇ"} for posicao, material, quantidade in posicoes]
         if filtro:
             self._linhas = [linha for linha in self._linhas if fnmatch.fnmatch(linha["MAKTX"].lower(), filtro.lower())]
+        if materiais:  # seleção múltipla de materiais na tela inicial
+            chaves = {material.lstrip("0") for material in materiais}
+            self._linhas = [linha for linha in self._linhas if linha["MATNR"].lstrip("0") in chaves]
 
     def colunas(self):
         return [("LGPLA", "PosDepósit"), ("MATNR", "Material"), ("MAKTX", "Texto breve material"),
@@ -180,7 +183,7 @@ class SessaoSimulada:
     def grade(self, base="wnd[0]/usr"):
         if self._tela == "lx02":
             time.sleep(0.4)
-            return GradeLX02Simulada(self.LX02, self.CATALOGO, self._filtro_lx02)
+            return GradeLX02Simulada(self.LX02, self.CATALOGO, self._filtro_lx02, self._lote)
         time.sleep(0.2 + 0.05 * len(self._lote))
         return GradeSimulada(self._com_pedido()) if self._com_pedido() else None
 
