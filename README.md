@@ -120,8 +120,12 @@ a lista direto da tela do SAP, sem exportar planilha.
 2. No terminal: `/precos`, cole e tecle Enter duas vezes.
 3. Quando aparecer "Conteúdo copiado para o Ctrl+V", clique na célula onde a tabela
    deve começar e cole. Saem três colunas, na mesma ordem da lista: **part number**,
-   **texto breve** e **preço** (em reais). Part numbers sem pedido vêm sem descrição e
-   sem preço; linhas vazias continuam vazias.
+   **texto breve** e **preço** (em reais). Part numbers sem pedido vêm com a descrição
+   e sem preço; linhas vazias continuam vazias.
+
+Part number sem pedido no centro 8500 aparece em vermelho, com a descrição e
+"Nenhum pedido encontrado" no lugar do preço e da data. A descrição vem da MM03
+quando a ME2M não mostra nada do material.
 
 ### Com uma planilha `.xlsx`
 
@@ -141,7 +145,7 @@ a lista direto da tela do SAP, sem exportar planilha.
   **Moeda** (BRL). As colunas são achadas pelo cabeçalho; sem cabeçalho, usa B, C e D.
   Títulos que faltarem na linha 1 são escritos com a formatação da A1.
 - Só essas células mudam: formatação, outras colunas e outras abas ficam como
-  estavam. Linhas sem pedido não são alteradas.
+  estavam. Linhas sem pedido recebem só a descrição.
 - **Feche o arquivo no Excel antes de rodar.** Com o Google Sheets, baixe como
   `.xlsx` (Arquivo > Fazer download), rode o `/precos` e importe de volta.
 
