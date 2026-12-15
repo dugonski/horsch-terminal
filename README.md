@@ -20,6 +20,7 @@ numa janela separada, sem atrapalhar a que você está usando.
 - [PDFs da MM03 (`/pdfs`)](#pdfs-da-mm03-pdfs)
 - [Preços de compra (`/precos`)](#preços-de-compra-precos)
 - [Estoque (`/estoque`)](#estoque-estoque)
+- [Busca de materiais (`/buscar`)](#busca-de-materiais-buscar)
 - [Login automático (`/login`)](#login-automático-login)
 - [Atualização (`/atualizar`)](#atualização-atualizar)
 - [Arquivos do usuário](#arquivos-do-usuário)
@@ -74,6 +75,7 @@ Para testar sem SAP, abra com `python main.py --simular`.
 | `/pdfs`        | Abre no navegador o PDF de cada part number (MM03) |
 | `/precos`      | Preço do pedido de compra mais recente de cada part number (ME2M, centro 8500) |
 | `/estoque`     | Estoque disponível por part number ou pelo texto breve (ex.: `*dt(2)*`) |
+| `/buscar`      | Part numbers e descrições pelo texto breve (ex.: `*dt(2)*`), sem estoque |
 | `/login`       | Abre o SAP e faz login com as credenciais salvas |
 | `/atalho`      | Cria o atalho com o ícone da HORSCH na Área de Trabalho e no Menu Iniciar |
 | `/atualizar`   | Instala a versão mais nova (`--dev`: versão em teste; `--main`: volta à publicada) |
@@ -211,6 +213,29 @@ A LS24 e a LX02 sempre consultam o **depósito 850** e o **centro 8500**.
   os materiais com estoque; os part numbers entram todos, com 0 quando não há estoque.
 - A planilha de entrada não é alterada e pode continuar aberta no Excel. A de
   resultado é substituída a cada execução; se ela estiver aberta, feche antes.
+
+## Busca de materiais (`/buscar`)
+
+Procura part numbers pelo texto breve e devolve **part number e descrição**, sem
+consultar estoque (por isso é mais rápido que o `/estoque`).
+
+    /buscar cabo ext dt(2)
+    chicote pwr
+    *1000*
+
+1. Cada nome é procurado **de um por vez** na busca de material (F4) da LS24, só em
+   português. Sem asteriscos, procura em qualquer parte: `cabo ext` vira `*cabo ext*`.
+2. Cada nome mostra quantos materiais achou; nome sem resultado aparece com ×.
+3. No fim, todos viram uma **lista final**, na ordem da lista colada e sem repetir
+   part number (o material achado por dois nomes entra uma vez).
+4. A lista vai para o Ctrl+V em duas colunas: **part number** e **descrição**.
+
+Com uma planilha `.xlsx` (nomes na coluna A da primeira aba), a lista também é
+gravada em **`<planilha> - busca.xlsx`**, na mesma pasta, com as colunas Busca (os
+nomes que acharam o material), Part number e Descrição. A planilha de entrada não muda.
+
+O SAP devolve no máximo 5000 materiais por nome; se uma busca chegar nisso, o app
+avisa que a lista foi cortada. Refine o nome nesse caso.
 
 ## Login automático (`/login`)
 

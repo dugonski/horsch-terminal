@@ -21,8 +21,9 @@ material, texto breve e quantidade, um por linha. Com as buscas vindas de um .xl
 import os
 import re
 import time
-import unicodedata
 
+from src import busca_material
+from src.busca_material import colunas as _colunas, sem_acento as _sem_acento
 from src.formatos import decimal, numero
 from src.sap import ErroSap
 from src.tela import BOM, FRACO, RUIM
@@ -39,7 +40,7 @@ CABECALHOS = ("busca", "buscas", "pesquisa", "texto", "texto breve", "descricao"
               "pn", "pns", "part number", "part numbers", "partnumber", "codigo", "código")
 PLANILHA_NOVA = True  # o resultado vai para "<planilha> - estoque.xlsx"; a de entrada não muda
 
-IDIOMA = "PT"
+IDIOMA = busca_material.IDIOMA
 CENTRO = "8500"
 DEPOSITO = "850"  # nº do depósito (sistema de depósito)
 # Campos fixados na tela inicial de cada transação: (id, valor).
@@ -51,12 +52,7 @@ SELECAO_MATERIAL_LX02 = "wnd[0]/usr/btn%_S1_MATNR_%_APP_%-VALU_PUSH"
 # Posição de depósito: fica vazia, para a consulta pegar todas as posições.
 POSICAO_LX02 = "wnd[0]/usr/ctxtS1_LGPLA-LOW"
 SEPARADOR_DECIMAL = ","  # quantidades no formato do SAP em português (4,000 = quatro)
-CAMPO_MATERIAL = "wnd[0]/usr/ctxtRL01S-MATNR"
-RESTRICOES = "wnd[1]/usr/tabsG_SELONETABSTRIP/tabpTAB001/ssubSUBSCR_PRESEL:SAPLSDH4:0220/"
-CAMPO_TEXTO_BREVE = RESTRICOES + "sub:SAPLSDH4:0220/txtG_SELFLD_TAB-LOW[0,24]"
-# "Nº máximo de ocorrências" da busca (o padrão do SAP costuma ser 500).
-CAMPOS_MAXIMO = (RESTRICOES + "sub:SAPLSDH4:0220/txtDDSHF4CTRL-MAXRECORDS", RESTRICOES + "txtDDSHF4CTRL-MAXRECORDS")
-MAXIMO_DE_RESULTADOS = "5000"
+CAMPO_MATERIAL = busca_material.CAMPO_MATERIAL
 
 LIMITE_DA_LS24 = 5  # acima disso, o estoque vem da LX02 numa consulta só
 FILTRO = "wnd[1]/usr/subSUB_CONFIGURATION:SAPLSALV_CUL_FILTER_CRITERIA:0600/"
@@ -127,7 +123,7 @@ def por_item(sap, busca):
         quantidade, unidade = _estoque(sap, busca)
         item = Item(busca, "", quantidade, unidade) if quantidade else None
         return EstoquePn(busca, item, "LS24", time.monotonic() - inicio)
-    padrao = busca if "*" in busca else "*%s*" % busca
+    padrao = busca_material.padrao_de(busca)
     inicio = time.monotonic()
     andamento("Procurando %s..." % padrao)
     entradas, materiais = _procurar(sap, padrao)
@@ -162,99 +158,9 @@ def por_item(sap, busca):
     return Busca(padrao, itens, len(materiais), interrompida, "LS24", time.monotonic() - inicio, aviso)
 
 
-# ---------------------------------------------------------------------------
-# Busca pelo texto breve (F4 do campo Material da LS24)
-# ---------------------------------------------------------------------------
-
 def _procurar(sap, padrao, ler_tudo=False):
-    """(entradas, materiais). Se a busca tiver mais entradas que o limite da LS24,
-    devolve materiais=None sem ler a lista, que pode ter milhares de linhas."""
-    sap.texto("wnd[0]/tbar[0]/okcd", "/nls24")
-    sap.tecla("wnd[0]", 0)
-    sap.texto(CAMPO_MATERIAL, "")
-    sap.focar(CAMPO_MATERIAL)
-    sap.tecla("wnd[0]", 4)  # F4
-    if not sap.existe("wnd[1]"):
-        raise ErroSap("a busca de material (F4) da LS24 não abriu")
-    try:
-        for campo in CAMPOS_MAXIMO:
-            if sap.existe(campo):
-                sap.texto(campo, MAXIMO_DE_RESULTADOS)
-                break
-        sap.texto(CAMPO_TEXTO_BREVE, padrao)
-        sap.clicar("wnd[1]/tbar[0]/btn[0]")
-        if not sap.existe("wnd[1]"):
-            return 0, []
-        entradas = _entradas(sap.titulo("wnd[1]"))
-        if entradas is not None and entradas > LIMITE_DA_LS24 and not ler_tudo:
-            return entradas, None
-        linhas = sap.linhas_da_lista("wnd[1]/usr")
-    finally:
-        _fechar_janela_de_busca(sap)
-    materiais = ler_resultado_da_busca(linhas)
-    if len(materiais) > LIMITE_DA_LS24 and not ler_tudo:
-        return len(materiais), None  # título sem o número: decide depois de ler
-    return len(materiais), materiais
-
-
-def _entradas(titulo):
-    """Número de entradas da busca, pelo título da janela ("... 20 Entradas")."""
-    achado = re.search(r"(\d[\d.]*)\s+(?:entradas?|entries|entry|ocorr)", titulo, re.I)
-    return int(achado.group(1).replace(".", "")) if achado else None
-
-
-def _fechar_janela_de_busca(sap):
-    if not sap.existe("wnd[1]"):
-        return
-    try:
-        sap.clicar("wnd[1]/tbar[0]/btn[12]")  # Cancelar
-    except ErroSap:
-        try:
-            sap.tecla("wnd[1]", 12)
-        except ErroSap:
-            pass
-
-
-def _sem_acento(texto):
-    """Minúsculas sem acento, com o mesmo número de caracteres (as colunas não mudam)."""
-    return "".join(unicodedata.normalize("NFKD", letra)[0] for letra in texto.lower())
-
-
-def _colunas(cabecalho):
-    """{nome da coluna: (início, fim)} a partir das palavras do cabeçalho."""
-    palavras = [(achado.start(), achado.group(0)) for achado in re.finditer(r"\S+", _sem_acento(cabecalho))]
-    inicios = {}
-    for inicio, palavra in palavras:
-        inicios[palavra.strip("|")] = inicio  # a última ocorrência vale ("TxtBreveMaterial ... Material")
-    return inicios
-
-
-def ler_resultado_da_busca(linhas):
-    """[(material, texto breve)] em português, na ordem do SAP, sem repetir."""
-    for indice, linha in enumerate(linhas):
-        colunas = _colunas(linha)
-        idioma = colunas.get("idioma", colunas.get("language"))
-        material = colunas.get("material")
-        if idioma is not None and material is not None:
-            break
-    else:
-        return []
-    outras = [inicio for nome, inicio in colunas.items() if nome not in ("idioma", "language", "material")]
-    if not outras:
-        return []
-    texto = min(outras)
-    ordem = sorted([("texto", texto), ("idioma", idioma), ("material", material)], key=lambda par: par[1])
-    trechos = {nome: (inicio, ordem[i + 1][1] if i + 1 < len(ordem) else None) for i, (nome, inicio) in enumerate(ordem)}
-
-    achados, vistos = [], set()
-    for linha in linhas[indice + 1:]:
-        valores = {nome: linha[inicio:fim].strip(" |") for nome, (inicio, fim) in trechos.items()}
-        codigo = valores["material"].split()[0] if valores["material"].split() else ""
-        if valores["idioma"].upper() != IDIOMA or not codigo or codigo in vistos:
-            continue
-        vistos.add(codigo)
-        achados.append((codigo, " ".join(valores["texto"].split())))
-    return achados
+    """(entradas, materiais) da busca F4; acima do limite da LS24, materiais=None."""
+    return busca_material.procurar(sap, padrao, None if ler_tudo else LIMITE_DA_LS24)
 
 
 def _fixar_selecao(sap, campos, transacao):
