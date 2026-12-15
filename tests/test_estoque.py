@@ -107,3 +107,43 @@ class TestEstoquePorPn(unittest.TestCase):
             estoque.preencher_planilha(entrada, [(2, "60126038"), (3, "60000000")], {"A": "PN"}, resultado)
         linhas = planilha.ler(os.path.join(pasta, "pns - estoque.xlsx"))
         self.assertEqual(linhas[3], {"A": "60000000", "B": "60000000", "D": "0"})  # sem estoque: 0
+
+
+class TestListaDeNomes(unittest.TestCase):
+    """Vários nomes: um de cada vez, juntos numa lista final sem repetidos."""
+
+    def consultar(self, buscas):
+        sessao = simulacao.SessaoSimulada()
+        return {busca: estoque.por_item(sessao, busca) for busca in buscas}
+
+    def test_lista_final_sem_repetidos(self):
+        buscas = ["*dt(2) 1000*", "*cabo ext*"]  # 60126038 aparece nas duas
+        resultados = self.consultar(buscas)
+        copiado = []
+        with mock.patch("src.area_de_transferencia.copiar", side_effect=lambda texto: copiado.append(texto) or True):
+            saida = estoque.concluir(buscas, resultados)
+        materiais = [linha.split("\t")[0] for linha in copiado[0].split("\n")]
+        self.assertEqual(len(materiais), len(set(materiais)))
+        self.assertEqual(materiais[0], "60126038")  # na ordem da lista: o primeiro nome vem antes
+        self.assertIn("Lista final · 5 materiais com estoque · 1 repetido removido", saida)
+
+    def test_material_do_pn_nao_repete_na_lista_dos_nomes(self):
+        pn = estoque.por_lote(simulacao.SessaoSimulada(), ["60126038"])
+        resultados = dict(pn, **self.consultar(["*dt(2) 1000*"]))
+        copiado = []
+        with mock.patch("src.area_de_transferencia.copiar", side_effect=lambda texto: copiado.append(texto) or True):
+            estoque.concluir(["60126038", "*dt(2) 1000*"], resultados)
+        self.assertEqual(copiado[0].split("\n"), ["60126038\tCABO EXT. DT(2) 1000\t4"])
+
+    def test_planilha_uma_linha_por_material(self):
+        buscas = ["*dt(2) 1000*", "*cabo ext*"]
+        resultados = self.consultar(buscas)
+        pasta = tempfile.mkdtemp()
+        entrada = os.path.join(pasta, "nomes.xlsx")
+        planilha.criar(entrada, ("Busca",), [(busca,) for busca in buscas])
+        with mock.patch("src.area_de_transferencia.copiar", return_value=True):
+            estoque.preencher_planilha(entrada, [(2, buscas[0]), (3, buscas[1])], {"A": "Busca"}, resultados)
+        linhas = planilha.ler(os.path.join(pasta, "nomes - estoque.xlsx"))
+        materiais = [linha["B"] for numero, linha in sorted(linhas.items()) if numero > 1]
+        self.assertEqual(len(materiais), len(set(materiais)))
+        self.assertEqual(linhas[2]["A"], "*dt(2) 1000*, *cabo ext*")  # os dois nomes acharam

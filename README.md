@@ -185,8 +185,15 @@ lista vão **numa consulta só da LX02**, pela seleção múltipla de material:
    - **até 5 materiais**: na LS24, um por vez;
    - **mais de 5**: direto na LX02, numa consulta só filtrada pelo mesmo texto.
      Posições **PERDA** não contam. Se a LX02 falhar, o app avisa e usa a LS24.
-3. Mostra só os materiais com estoque, com o método usado e o tempo que levou, e
-   copia para o Ctrl+V (material, texto breve e quantidade).
+3. Com uma **lista de nomes**, consulta um nome de cada vez e junta tudo numa
+   **lista final**, sem repetidos: o material achado por dois nomes (ou por um nome e
+   pelo part number) entra uma vez só, e a tela diz quantos repetidos saíram.
+4. Mostra só os materiais com estoque, com o método usado e o tempo de cada busca, e
+   copia a lista final para o Ctrl+V (material, texto breve e quantidade).
+
+    /estoque cabo ext dt(2)
+    chicote pwr
+    *1000*
 
 A LS24 e a LX02 sempre consultam o **depósito 850** e o **centro 8500**.
 
@@ -199,8 +206,9 @@ A LS24 e a LX02 sempre consultam o **depósito 850** e o **centro 8500**.
   **Material**, porque uma busca como `cabo ext` também não tem números.
 - A tela mostra a mesma tabela de sempre, e o resultado é gravado numa planilha nova
   na mesma pasta, **`buscas - estoque.xlsx`**, com as colunas Busca, Material, Texto
-  breve, Estoque disponível e UMB. Das buscas por texto, só entram os materiais com
-  estoque; os part numbers entram todos, com 0 quando não há estoque.
+  breve, Estoque disponível e UMB, uma linha por material, sem repetidos (a coluna
+  Busca lista todos os nomes que acharam o material). Das buscas por texto, só entram
+  os materiais com estoque; os part numbers entram todos, com 0 quando não há estoque.
 - A planilha de entrada não é alterada e pode continuar aberta no Excel. A de
   resultado é substituída a cada execução; se ela estiver aberta, feche antes.
 

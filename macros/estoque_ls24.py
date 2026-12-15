@@ -12,7 +12,9 @@ Busca por texto breve:
      só, filtrada pelo mesmo texto (posições PERDA não contam). Se a LX02 falhar,
      volta para a LS24.
 LS24 e LX02 sempre no depósito 850 e no centro 8500.
-No fim, mostra só os materiais com estoque e copia a lista para o Ctrl+V:
+Cada nome da lista é consultado de um por vez; no fim, os materiais de todas as
+buscas viram uma lista final só, sem repetidos (o mesmo material achado por dois
+nomes entra uma vez). Ela mostra só os materiais com estoque e vai para o Ctrl+V:
 material, texto breve e quantidade, um por linha. Com as buscas vindas de um .xlsx
 (coluna A), o resultado também é gravado numa planilha nova ao lado dela.
 """
@@ -506,24 +508,57 @@ class EstoquePn:
         return "  ".join(colunas)
 
 
+def _lista_final(buscas, resultados):
+    """Junta o resultado de todas as buscas numa lista só, na ordem da lista colada,
+    sem repetir material (o mesmo material achado por dois nomes, ou por nome e part
+    number, entra uma vez). Devolve (linhas, avisos, repetidos); cada linha é
+    (buscas que acharam o material, Item ou None, part number ou "")."""
+    final, por_chave, avisos, repetidos = [], {}, [], 0
+    for busca in dict.fromkeys(buscas):
+        resultado = resultados.get(busca)
+        if not resultado:
+            continue
+        if getattr(resultado, "por_pn", False):
+            # Part number: entra mesmo sem estoque (quantidade 0).
+            entradas = [(resultado.item, resultado.pn)]
+        else:
+            if resultado.aviso:
+                avisos.append(resultado.aviso)
+            entradas = [(item, "") for item in resultado.com_estoque + [item for item in resultado.itens if item.erro]]
+        for item, pn in entradas:
+            chave = _chave(pn or item.material)
+            if chave in por_chave:
+                repetidos += 1
+                if resultado.padrao not in por_chave[chave][0]:
+                    por_chave[chave][0].append(resultado.padrao)
+                continue
+            linha = ([resultado.padrao], item, pn)
+            por_chave[chave] = linha
+            final.append(linha)
+    return final, avisos, repetidos
+
+
 def concluir(linhas, resultados):
-    """Tabela dos materiais com estoque (e dos que deram erro) e cópia para o Ctrl+V."""
+    """Lista final dos materiais com estoque achados pelos nomes (e dos que deram
+    erro), sem repetidos, e cópia para o Ctrl+V: material, texto breve e quantidade."""
     from src import area_de_transferencia
 
-    saida, copia = [], []
-    for busca in (resultados.get(linha) for linha in dict.fromkeys(linhas)):
-        if not busca:
-            continue
-        if getattr(busca, "por_pn", False):
-            # Part number: já saiu na própria linha; na cópia entra mesmo sem estoque (0).
-            texto = busca.item.texto if busca.item else ""
-            copia.append("%s\t%s\t%s" % (busca.pn, texto, busca.quantidade_texto))
-            continue
-        if busca.aviso:
-            saida.append([("    " + busca.aviso, FRACO)])
-        itens = busca.com_estoque + [item for item in busca.itens if item.erro]
-        if not itens:
-            continue
+    final, avisos, repetidos = _lista_final(linhas, resultados)
+    saida = [[("    " + aviso, FRACO)] for aviso in avisos]
+    copia = []
+    for _, item, pn in final:
+        if pn:  # part number: já saiu na própria linha
+            copia.append("%s\t%s\t%s" % (pn, item.texto if item else "", item.quantidade_texto() if item and item.quantidade else "0"))
+        elif not item.erro:
+            copia.append("%s\t%s\t%s" % (item.material, item.texto, item.quantidade_texto()))
+
+    itens = [item for _, item, pn in final if not pn]
+    if itens:
+        com_estoque = len([item for item in itens if not item.erro])
+        resumo = "Lista final · %d %s com estoque" % (com_estoque, "material" if com_estoque == 1 else "materiais")
+        if repetidos:
+            resumo += " · %d %s" % (repetidos, "repetido removido" if repetidos == 1 else "repetidos removidos")
+        saida.append(resumo)  # texto puro: o app mostra em destaque
         largura_material = max(len(item.material) for item in itens)
         largura_texto = min(40, max(len(item.texto) for item in itens))
         largura_numero = max(len(item.quantidade_texto()) for item in itens)
@@ -534,29 +569,27 @@ def concluir(linhas, resultados):
                 saida.append([("    × ", RUIM), (colunas + "  " + item.erro, RUIM)])
             else:
                 saida.append([("    √ ", BOM), colunas + "  ", (item.quantidade_texto().rjust(largura_numero) + " " + item.unidade, BOM)])
-                copia.append("%s\t%s\t%s" % (item.material, item.texto, item.quantidade_texto()))
     if copia and area_de_transferencia.copiar("\n".join(copia)):
         saida.append("Conteúdo copiado para o Ctrl+V")
     return saida
 
 
 def preencher_planilha(caminho, linhas, cabecalho, resultados):
-    """Mostra a mesma tabela da tela e grava os materiais com estoque em
-    "<planilha> - estoque.xlsx", na mesma pasta: busca, material, texto breve,
-    quantidade e unidade. Part numbers entram mesmo sem estoque (quantidade 0)."""
+    """Mostra a mesma lista da tela e grava em "<planilha> - estoque.xlsx", na mesma
+    pasta, uma linha por material (sem repetidos): buscas que o acharam, material,
+    texto breve, quantidade e unidade. Part numbers entram mesmo sem estoque (0)."""
     from src import planilha
 
-    saida = concluir([busca for _, busca in linhas], resultados)
+    buscas = [busca for _, busca in linhas]
+    saida = concluir(buscas, resultados)
     dados = []
-    for busca in dict.fromkeys(busca for _, busca in linhas):
-        resultado = resultados.get(busca)
-        if getattr(resultado, "por_pn", False):
-            item = resultado.item
-            dados.append((busca, busca, item.texto if item else "", round(item.quantidade, 3) if item else 0,
-                          item.unidade if item else ""))
-            continue
-        for item in resultado.com_estoque if resultado else []:
-            dados.append((resultado.padrao, item.material, item.texto, round(item.quantidade, 3), item.unidade))
+    for padroes, item, pn in _lista_final(buscas, resultados)[0]:
+        if pn:
+            com_estoque = item and item.quantidade
+            dados.append((", ".join(padroes), pn, item.texto if item else "",
+                          round(item.quantidade, 3) if com_estoque else 0, item.unidade if com_estoque else ""))
+        elif not item.erro:
+            dados.append((", ".join(padroes), item.material, item.texto, round(item.quantidade, 3), item.unidade))
     if not dados:
         return saida + ["Nenhum material com estoque; nenhuma planilha foi gravada."]
     base, _ = os.path.splitext(caminho)
