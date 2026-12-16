@@ -20,6 +20,7 @@ numa janela separada, sem atrapalhar a que você está usando.
 - [PDFs da MM03 (`/pdfs`)](#pdfs-da-mm03-pdfs)
 - [Preços de compra (`/precos`)](#preços-de-compra-precos)
 - [Estoque (`/estoque`)](#estoque-estoque)
+- [Busca de materiais (`/buscar`)](#busca-de-materiais-buscar)
 - [Login automático (`/login`)](#login-automático-login)
 - [Atualização (`/atualizar`)](#atualização-atualizar)
 - [Arquivos do usuário](#arquivos-do-usuário)
@@ -74,6 +75,7 @@ Para testar sem SAP, abra com `python main.py --simular`.
 | `/pdfs`        | Abre no navegador o PDF de cada part number (MM03) |
 | `/precos`      | Preço do pedido de compra mais recente de cada part number (ME2M, centro 8500) |
 | `/estoque`     | Estoque disponível por part number ou pelo texto breve (ex.: `*dt(2)*`) |
+| `/buscar`      | Part numbers e descrições pelo texto breve (ex.: `*dt(2)*`), sem estoque |
 | `/login`       | Abre o SAP e faz login com as credenciais salvas |
 | `/atalho`      | Cria o atalho com o ícone da HORSCH na Área de Trabalho e no Menu Iniciar |
 | `/atualizar`   | Instala a versão mais nova (`--dev`: versão em teste; `--main`: volta à publicada) |
@@ -120,8 +122,12 @@ a lista direto da tela do SAP, sem exportar planilha.
 2. No terminal: `/precos`, cole e tecle Enter duas vezes.
 3. Quando aparecer "Conteúdo copiado para o Ctrl+V", clique na célula onde a tabela
    deve começar e cole. Saem três colunas, na mesma ordem da lista: **part number**,
-   **texto breve** e **preço** (em reais). Part numbers sem pedido vêm sem descrição e
-   sem preço; linhas vazias continuam vazias.
+   **texto breve** e **preço** (em reais). Part numbers sem pedido vêm com a descrição
+   e sem preço; linhas vazias continuam vazias.
+
+Part number sem pedido no centro 8500 aparece em vermelho, com a descrição e
+"Nenhum pedido encontrado" no lugar do preço e da data. A descrição vem da MM03
+quando a ME2M não mostra nada do material.
 
 ### Com uma planilha `.xlsx`
 
@@ -141,7 +147,7 @@ a lista direto da tela do SAP, sem exportar planilha.
   **Moeda** (BRL). As colunas são achadas pelo cabeçalho; sem cabeçalho, usa B, C e D.
   Títulos que faltarem na linha 1 são escritos com a formatação da A1.
 - Só essas células mudam: formatação, outras colunas e outras abas ficam como
-  estavam. Linhas sem pedido não são alteradas.
+  estavam. Linhas sem pedido recebem só a descrição.
 - **Feche o arquivo no Excel antes de rodar.** Com o Google Sheets, baixe como
   `.xlsx` (Arquivo > Fazer download), rode o `/precos` e importe de volta.
 
@@ -181,8 +187,15 @@ lista vão **numa consulta só da LX02**, pela seleção múltipla de material:
    - **até 5 materiais**: na LS24, um por vez;
    - **mais de 5**: direto na LX02, numa consulta só filtrada pelo mesmo texto.
      Posições **PERDA** não contam. Se a LX02 falhar, o app avisa e usa a LS24.
-3. Mostra só os materiais com estoque, com o método usado e o tempo que levou, e
-   copia para o Ctrl+V (material, texto breve e quantidade).
+3. Com uma **lista de nomes**, consulta um nome de cada vez e junta tudo numa
+   **lista final**, sem repetidos: o material achado por dois nomes (ou por um nome e
+   pelo part number) entra uma vez só.
+4. Mostra só os materiais com estoque, com o método usado e o tempo de cada busca, e
+   copia a lista final para o Ctrl+V (material, texto breve e quantidade).
+
+    /estoque cabo ext dt(2)
+    chicote pwr
+    *1000*
 
 A LS24 e a LX02 sempre consultam o **depósito 850** e o **centro 8500**.
 
@@ -195,10 +208,34 @@ A LS24 e a LX02 sempre consultam o **depósito 850** e o **centro 8500**.
   **Material**, porque uma busca como `cabo ext` também não tem números.
 - A tela mostra a mesma tabela de sempre, e o resultado é gravado numa planilha nova
   na mesma pasta, **`buscas - estoque.xlsx`**, com as colunas Busca, Material, Texto
-  breve, Estoque disponível e UMB. Das buscas por texto, só entram os materiais com
-  estoque; os part numbers entram todos, com 0 quando não há estoque.
+  breve, Estoque disponível e UMB, uma linha por material, sem repetidos (a coluna
+  Busca lista todos os nomes que acharam o material). Das buscas por texto, só entram
+  os materiais com estoque; os part numbers entram todos, com 0 quando não há estoque.
 - A planilha de entrada não é alterada e pode continuar aberta no Excel. A de
   resultado é substituída a cada execução; se ela estiver aberta, feche antes.
+
+## Busca de materiais (`/buscar`)
+
+Procura part numbers pelo texto breve e devolve **part number e descrição**, sem
+consultar estoque (por isso é mais rápido que o `/estoque`).
+
+    /buscar cabo ext dt(2)
+    chicote pwr
+    *1000*
+
+1. Cada nome é procurado **de um por vez** na busca de material (F4) da LS24, só em
+   português. Sem asteriscos, procura em qualquer parte: `cabo ext` vira `*cabo ext*`.
+2. Cada nome mostra quantos materiais achou; nome sem resultado aparece com ×.
+3. No fim, todos viram uma **lista final**, na ordem da lista colada e sem repetir
+   part number (o material achado por dois nomes entra uma vez).
+4. A lista vai para o Ctrl+V em duas colunas: **part number** e **descrição**.
+
+Com uma planilha `.xlsx` (nomes na coluna A da primeira aba), a lista também é
+gravada em **`<planilha> - busca.xlsx`**, na mesma pasta, com as colunas Busca (os
+nomes que acharam o material), Part number e Descrição. A planilha de entrada não muda.
+
+O SAP devolve no máximo 5000 materiais por nome; se uma busca chegar nisso, o app
+avisa que a lista foi cortada. Refine o nome nesse caso.
 
 ## Login automático (`/login`)
 

@@ -89,6 +89,8 @@ class SessaoSimulada:
         ("CABO EXT. DT(2) 3000 -2,5", "PT", "00347356"), ("CABO EXT. DT(2) 3500 -2,5", "PT", "00347357"),
         ("CABO EXT. DT(2) 5000 -2,5", "PT", "00347360"), ("CABO EXT. DT(2) 8000 -2,5", "PT", "60120760"),
     ]
+    # Materiais que existem, mas não têm pedido no centro (a descrição vem da MM03).
+    SEM_PEDIDO = {"60149998": "RELÉ 12V 25A NA DT(2) C/ DIODO"}
     ESTOQUES = {"60126038": ["4,000"], "60126040": ["10,000", "2,000"], "00347355": ["1,000"]}
     # Posições da LX02: (posição, material, quantidade disponível)
     LX02 = [("AA04-44-06", "00347360", "7"), ("AB03-12-01", "60126040", "46"), ("AP01-51-04", "00347357", "9"),
@@ -142,6 +144,20 @@ class SessaoSimulada:
     def focar(self, id_):
         pass
 
+    def ler(self, id_, propriedade="Text"):
+        if id_.endswith("MAKT-MAKTX") and self._tela == "mm03":
+            return self._texto_do_material()
+        raise ErroSap('elemento "%s" não encontrado na tela do SAP (simulado)' % id_)
+
+    def ler_por_nome(self, nome, tipo="GuiTextField", base="wnd[0]/usr"):
+        return self.ler(nome)
+
+    def _texto_do_material(self):
+        if self._material in self.SEM_PEDIDO:
+            return self.SEM_PEDIDO[self._material]
+        textos = {material: texto for texto, _, material in self.CATALOGO}
+        return textos.get(self._material, "PEÇA SIMULADA %s" % self._material)
+
     def linhas_da_lista(self, base="wnd[0]/usr"):
         time.sleep(0.05)
         self.leituras_de_lista = getattr(self, "leituras_de_lista", 0) + 1
@@ -178,7 +194,8 @@ class SessaoSimulada:
         return "", ""
 
     def _com_pedido(self):
-        return [material for material in (self._lote or [self._material]) if "erro" not in material.lower()]
+        return [material for material in (self._lote or [self._material])
+                if "erro" not in material.lower() and material not in self.SEM_PEDIDO]
 
     def grade(self, base="wnd[0]/usr"):
         if self._tela == "lx02":
@@ -191,7 +208,8 @@ class SessaoSimulada:
         time.sleep(0.05)
         if janela == "wnd[0]" and tecla == 0 and self._okcd:
             self._tela = "ls24" if self._okcd.lower().endswith("ls24") else (
-                "lx02_selecao" if self._okcd.lower().endswith("lx02") else "")
+                "lx02_selecao" if self._okcd.lower().endswith("lx02") else (
+                    "mm03" if self._okcd.lower().endswith("mm03") else ""))
             self._okcd, self._material_ls24, self._filtro_lx02 = "", "", None
         elif janela == "wnd[0]" and tecla == 0 and self._tela == "ls24" and "erro" not in self._material_ls24.lower():
             self._tela = "estoque"

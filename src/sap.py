@@ -373,6 +373,17 @@ class Sessao:
         """valor = session.findById(id).Text (ou outra propriedade)"""
         return self._elemento(id_).chamar(propriedade)
 
+    def ler_por_nome(self, nome, tipo="GuiTextField", base="wnd[0]/usr"):
+        """Texto de um campo pelo nome técnico (ex.: MAKT-MAKTX), para telas em que o
+        caminho completo muda com a aba ou a subtela (FindByName)."""
+        try:
+            campo = self._elemento(base).chamar("FindByName", nome, tipo)
+        except ErroSap:
+            campo = None
+        if campo is None:
+            raise ErroSap('campo "%s" não encontrado na tela do SAP' % nome)
+        return str(campo.chamar("Text") or "")
+
     def selecionar(self, id_):
         """session.findById(id).Selected = True (opções e caixas de seleção)"""
         self._elemento(id_).atribuir("Selected", True)

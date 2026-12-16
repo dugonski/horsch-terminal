@@ -12,15 +12,18 @@ Busca por texto breve:
      só, filtrada pelo mesmo texto (posições PERDA não contam). Se a LX02 falhar,
      volta para a LS24.
 LS24 e LX02 sempre no depósito 850 e no centro 8500.
-No fim, mostra só os materiais com estoque e copia a lista para o Ctrl+V:
+Cada nome da lista é consultado de um por vez; no fim, os materiais de todas as
+buscas viram uma lista final só, sem repetidos (o mesmo material achado por dois
+nomes entra uma vez). Ela mostra só os materiais com estoque e vai para o Ctrl+V:
 material, texto breve e quantidade, um por linha. Com as buscas vindas de um .xlsx
 (coluna A), o resultado também é gravado numa planilha nova ao lado dela.
 """
 import os
 import re
 import time
-import unicodedata
 
+from src import busca_material
+from src.busca_material import colunas as _colunas, sem_acento as _sem_acento
 from src.formatos import decimal, numero
 from src.sap import ErroSap
 from src.tela import BOM, FRACO, RUIM
@@ -37,7 +40,7 @@ CABECALHOS = ("busca", "buscas", "pesquisa", "texto", "texto breve", "descricao"
               "pn", "pns", "part number", "part numbers", "partnumber", "codigo", "código")
 PLANILHA_NOVA = True  # o resultado vai para "<planilha> - estoque.xlsx"; a de entrada não muda
 
-IDIOMA = "PT"
+IDIOMA = busca_material.IDIOMA
 CENTRO = "8500"
 DEPOSITO = "850"  # nº do depósito (sistema de depósito)
 # Campos fixados na tela inicial de cada transação: (id, valor).
@@ -49,12 +52,7 @@ SELECAO_MATERIAL_LX02 = "wnd[0]/usr/btn%_S1_MATNR_%_APP_%-VALU_PUSH"
 # Posição de depósito: fica vazia, para a consulta pegar todas as posições.
 POSICAO_LX02 = "wnd[0]/usr/ctxtS1_LGPLA-LOW"
 SEPARADOR_DECIMAL = ","  # quantidades no formato do SAP em português (4,000 = quatro)
-CAMPO_MATERIAL = "wnd[0]/usr/ctxtRL01S-MATNR"
-RESTRICOES = "wnd[1]/usr/tabsG_SELONETABSTRIP/tabpTAB001/ssubSUBSCR_PRESEL:SAPLSDH4:0220/"
-CAMPO_TEXTO_BREVE = RESTRICOES + "sub:SAPLSDH4:0220/txtG_SELFLD_TAB-LOW[0,24]"
-# "Nº máximo de ocorrências" da busca (o padrão do SAP costuma ser 500).
-CAMPOS_MAXIMO = (RESTRICOES + "sub:SAPLSDH4:0220/txtDDSHF4CTRL-MAXRECORDS", RESTRICOES + "txtDDSHF4CTRL-MAXRECORDS")
-MAXIMO_DE_RESULTADOS = "5000"
+CAMPO_MATERIAL = busca_material.CAMPO_MATERIAL
 
 LIMITE_DA_LS24 = 5  # acima disso, o estoque vem da LX02 numa consulta só
 FILTRO = "wnd[1]/usr/subSUB_CONFIGURATION:SAPLSALV_CUL_FILTER_CRITERIA:0600/"
@@ -125,7 +123,7 @@ def por_item(sap, busca):
         quantidade, unidade = _estoque(sap, busca)
         item = Item(busca, "", quantidade, unidade) if quantidade else None
         return EstoquePn(busca, item, "LS24", time.monotonic() - inicio)
-    padrao = busca if "*" in busca else "*%s*" % busca
+    padrao = busca_material.padrao_de(busca)
     inicio = time.monotonic()
     andamento("Procurando %s..." % padrao)
     entradas, materiais = _procurar(sap, padrao)
@@ -160,99 +158,9 @@ def por_item(sap, busca):
     return Busca(padrao, itens, len(materiais), interrompida, "LS24", time.monotonic() - inicio, aviso)
 
 
-# ---------------------------------------------------------------------------
-# Busca pelo texto breve (F4 do campo Material da LS24)
-# ---------------------------------------------------------------------------
-
 def _procurar(sap, padrao, ler_tudo=False):
-    """(entradas, materiais). Se a busca tiver mais entradas que o limite da LS24,
-    devolve materiais=None sem ler a lista, que pode ter milhares de linhas."""
-    sap.texto("wnd[0]/tbar[0]/okcd", "/nls24")
-    sap.tecla("wnd[0]", 0)
-    sap.texto(CAMPO_MATERIAL, "")
-    sap.focar(CAMPO_MATERIAL)
-    sap.tecla("wnd[0]", 4)  # F4
-    if not sap.existe("wnd[1]"):
-        raise ErroSap("a busca de material (F4) da LS24 não abriu")
-    try:
-        for campo in CAMPOS_MAXIMO:
-            if sap.existe(campo):
-                sap.texto(campo, MAXIMO_DE_RESULTADOS)
-                break
-        sap.texto(CAMPO_TEXTO_BREVE, padrao)
-        sap.clicar("wnd[1]/tbar[0]/btn[0]")
-        if not sap.existe("wnd[1]"):
-            return 0, []
-        entradas = _entradas(sap.titulo("wnd[1]"))
-        if entradas is not None and entradas > LIMITE_DA_LS24 and not ler_tudo:
-            return entradas, None
-        linhas = sap.linhas_da_lista("wnd[1]/usr")
-    finally:
-        _fechar_janela_de_busca(sap)
-    materiais = ler_resultado_da_busca(linhas)
-    if len(materiais) > LIMITE_DA_LS24 and not ler_tudo:
-        return len(materiais), None  # título sem o número: decide depois de ler
-    return len(materiais), materiais
-
-
-def _entradas(titulo):
-    """Número de entradas da busca, pelo título da janela ("... 20 Entradas")."""
-    achado = re.search(r"(\d[\d.]*)\s+(?:entradas?|entries|entry|ocorr)", titulo, re.I)
-    return int(achado.group(1).replace(".", "")) if achado else None
-
-
-def _fechar_janela_de_busca(sap):
-    if not sap.existe("wnd[1]"):
-        return
-    try:
-        sap.clicar("wnd[1]/tbar[0]/btn[12]")  # Cancelar
-    except ErroSap:
-        try:
-            sap.tecla("wnd[1]", 12)
-        except ErroSap:
-            pass
-
-
-def _sem_acento(texto):
-    """Minúsculas sem acento, com o mesmo número de caracteres (as colunas não mudam)."""
-    return "".join(unicodedata.normalize("NFKD", letra)[0] for letra in texto.lower())
-
-
-def _colunas(cabecalho):
-    """{nome da coluna: (início, fim)} a partir das palavras do cabeçalho."""
-    palavras = [(achado.start(), achado.group(0)) for achado in re.finditer(r"\S+", _sem_acento(cabecalho))]
-    inicios = {}
-    for inicio, palavra in palavras:
-        inicios[palavra.strip("|")] = inicio  # a última ocorrência vale ("TxtBreveMaterial ... Material")
-    return inicios
-
-
-def ler_resultado_da_busca(linhas):
-    """[(material, texto breve)] em português, na ordem do SAP, sem repetir."""
-    for indice, linha in enumerate(linhas):
-        colunas = _colunas(linha)
-        idioma = colunas.get("idioma", colunas.get("language"))
-        material = colunas.get("material")
-        if idioma is not None and material is not None:
-            break
-    else:
-        return []
-    outras = [inicio for nome, inicio in colunas.items() if nome not in ("idioma", "language", "material")]
-    if not outras:
-        return []
-    texto = min(outras)
-    ordem = sorted([("texto", texto), ("idioma", idioma), ("material", material)], key=lambda par: par[1])
-    trechos = {nome: (inicio, ordem[i + 1][1] if i + 1 < len(ordem) else None) for i, (nome, inicio) in enumerate(ordem)}
-
-    achados, vistos = [], set()
-    for linha in linhas[indice + 1:]:
-        valores = {nome: linha[inicio:fim].strip(" |") for nome, (inicio, fim) in trechos.items()}
-        codigo = valores["material"].split()[0] if valores["material"].split() else ""
-        if valores["idioma"].upper() != IDIOMA or not codigo or codigo in vistos:
-            continue
-        vistos.add(codigo)
-        achados.append((codigo, " ".join(valores["texto"].split())))
-    return achados
+    """(entradas, materiais) da busca F4; acima do limite da LS24, materiais=None."""
+    return busca_material.procurar(sap, padrao, None if ler_tudo else LIMITE_DA_LS24)
 
 
 def _fixar_selecao(sap, campos, transacao):
@@ -506,24 +414,54 @@ class EstoquePn:
         return "  ".join(colunas)
 
 
+def _lista_final(buscas, resultados):
+    """Junta o resultado de todas as buscas numa lista só, na ordem da lista colada,
+    sem repetir material (o mesmo material achado por dois nomes, ou por nome e part
+    number, entra uma vez). Devolve (linhas, avisos); cada linha é
+    (buscas que acharam o material, Item ou None, part number ou "")."""
+    final, por_chave, avisos = [], {}, []
+    for busca in dict.fromkeys(buscas):
+        resultado = resultados.get(busca)
+        if not resultado:
+            continue
+        if getattr(resultado, "por_pn", False):
+            # Part number: entra mesmo sem estoque (quantidade 0).
+            entradas = [(resultado.item, resultado.pn)]
+        else:
+            if resultado.aviso:
+                avisos.append(resultado.aviso)
+            entradas = [(item, "") for item in resultado.com_estoque + [item for item in resultado.itens if item.erro]]
+        for item, pn in entradas:
+            chave = _chave(pn or item.material)
+            if chave in por_chave:
+                if resultado.padrao not in por_chave[chave][0]:
+                    por_chave[chave][0].append(resultado.padrao)
+                continue
+            linha = ([resultado.padrao], item, pn)
+            por_chave[chave] = linha
+            final.append(linha)
+    return final, avisos
+
+
 def concluir(linhas, resultados):
-    """Tabela dos materiais com estoque (e dos que deram erro) e cópia para o Ctrl+V."""
+    """Lista final dos materiais com estoque achados pelos nomes (e dos que deram
+    erro), sem repetidos, e cópia para o Ctrl+V: material, texto breve e quantidade."""
     from src import area_de_transferencia
 
-    saida, copia = [], []
-    for busca in (resultados.get(linha) for linha in dict.fromkeys(linhas)):
-        if not busca:
-            continue
-        if getattr(busca, "por_pn", False):
-            # Part number: já saiu na própria linha; na cópia entra mesmo sem estoque (0).
-            texto = busca.item.texto if busca.item else ""
-            copia.append("%s\t%s\t%s" % (busca.pn, texto, busca.quantidade_texto))
-            continue
-        if busca.aviso:
-            saida.append([("    " + busca.aviso, FRACO)])
-        itens = busca.com_estoque + [item for item in busca.itens if item.erro]
-        if not itens:
-            continue
+    final, avisos = _lista_final(linhas, resultados)
+    saida = [[("    " + aviso, FRACO)] for aviso in avisos]
+    copia = []
+    for _, item, pn in final:
+        if pn:  # part number: já saiu na própria linha
+            copia.append("%s\t%s\t%s" % (pn, item.texto if item else "", item.quantidade_texto() if item and item.quantidade else "0"))
+        elif not item.erro:
+            copia.append("%s\t%s\t%s" % (item.material, item.texto, item.quantidade_texto()))
+
+    itens = [item for _, item, pn in final if not pn]
+    if itens:
+        com_estoque = len([item for item in itens if not item.erro])
+        resumo = "Lista final · %d %s com estoque" % (com_estoque, "material" if com_estoque == 1 else "materiais")
+        saida.append(resumo)  # texto puro: o app mostra em destaque
         largura_material = max(len(item.material) for item in itens)
         largura_texto = min(40, max(len(item.texto) for item in itens))
         largura_numero = max(len(item.quantidade_texto()) for item in itens)
@@ -534,29 +472,27 @@ def concluir(linhas, resultados):
                 saida.append([("    × ", RUIM), (colunas + "  " + item.erro, RUIM)])
             else:
                 saida.append([("    √ ", BOM), colunas + "  ", (item.quantidade_texto().rjust(largura_numero) + " " + item.unidade, BOM)])
-                copia.append("%s\t%s\t%s" % (item.material, item.texto, item.quantidade_texto()))
     if copia and area_de_transferencia.copiar("\n".join(copia)):
         saida.append("Conteúdo copiado para o Ctrl+V")
     return saida
 
 
 def preencher_planilha(caminho, linhas, cabecalho, resultados):
-    """Mostra a mesma tabela da tela e grava os materiais com estoque em
-    "<planilha> - estoque.xlsx", na mesma pasta: busca, material, texto breve,
-    quantidade e unidade. Part numbers entram mesmo sem estoque (quantidade 0)."""
+    """Mostra a mesma lista da tela e grava em "<planilha> - estoque.xlsx", na mesma
+    pasta, uma linha por material (sem repetidos): buscas que o acharam, material,
+    texto breve, quantidade e unidade. Part numbers entram mesmo sem estoque (0)."""
     from src import planilha
 
-    saida = concluir([busca for _, busca in linhas], resultados)
+    buscas = [busca for _, busca in linhas]
+    saida = concluir(buscas, resultados)
     dados = []
-    for busca in dict.fromkeys(busca for _, busca in linhas):
-        resultado = resultados.get(busca)
-        if getattr(resultado, "por_pn", False):
-            item = resultado.item
-            dados.append((busca, busca, item.texto if item else "", round(item.quantidade, 3) if item else 0,
-                          item.unidade if item else ""))
-            continue
-        for item in resultado.com_estoque if resultado else []:
-            dados.append((resultado.padrao, item.material, item.texto, round(item.quantidade, 3), item.unidade))
+    for padroes, item, pn in _lista_final(buscas, resultados)[0]:
+        if pn:
+            com_estoque = item and item.quantidade
+            dados.append((", ".join(padroes), pn, item.texto if item else "",
+                          round(item.quantidade, 3) if com_estoque else 0, item.unidade if com_estoque else ""))
+        elif not item.erro:
+            dados.append((", ".join(padroes), item.material, item.texto, round(item.quantidade, 3), item.unidade))
     if not dados:
         return saida + ["Nenhum material com estoque; nenhuma planilha foi gravada."]
     base, _ = os.path.splitext(caminho)

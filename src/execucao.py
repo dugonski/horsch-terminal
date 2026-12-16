@@ -126,6 +126,15 @@ class Execucao:
         def registrar(item, retorno):
             nonlocal feitos
             resultados[item] = retorno
+            # Um resultado com falhou = True conta como falha, mas segue para concluir()
+            # e preencher_planilha(); trechos() diz como ele aparece na linha.
+            if getattr(retorno, "falhou", False):
+                falhas.append(item)
+                registro.info("/%s: item %s · %s", macro.COMANDO, item, retorno)
+                self.tela.imprimir(("  × ", RUIM), item.ljust(largura_do_item),
+                                   *[("  " + texto, cor) if indice == 0 else (texto, cor)
+                                     for indice, (texto, cor) in enumerate(retorno.trechos())])
+                return
             feitos += 1
             texto = str(retorno) if retorno is not None else getattr(macro, "SUCESSO", "ok")
             self.tela.imprimir(("  √ ", BOM), item.ljust(largura_do_item), ("  " + texto, FRACO))
@@ -220,6 +229,5 @@ class Execucao:
             self.tela.imprimir(("  Concluído · %d de %d" % (feitos, total), BOM))
         else:
             self.tela.imprimir("  Concluído · ", ("%d com sucesso" % feitos, BOM), " · ", ("%d com falha" % len(falhas), RUIM))
-            self.tela.imprimir(("  Falharam: " + ", ".join(falhas), FRACO))
         self.tela.imprimir()
         self.voltar_ao_comando()
