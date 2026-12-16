@@ -1,6 +1,7 @@
 import contextlib
 import io
 import os
+import re
 import unittest
 from unittest import mock
 
@@ -20,13 +21,15 @@ class TecladoFalso:
         return teclas
 
 
-class TestApp(unittest.TestCase):
+class ComApp(unittest.TestCase):
+    """App de verdade, com a tela indo para um texto e a área de transferência falsa."""
+
     def setUp(self):
         self.saida = io.StringIO()
         self.redirecionar = contextlib.redirect_stdout(self.saida)
         self.redirecionar.__enter__()
         self.copiar = mock.patch("src.area_de_transferencia.copiar", return_value=True)
-        self.copiar.start()
+        self.copiado = self.copiar.start()
         self.app = App("0.0.0-teste", RAIZ)
         self.app.teclado = TecladoFalso()
 
@@ -38,6 +41,8 @@ class TestApp(unittest.TestCase):
         for letra in texto:
             self.app.tecla_no_comando(letra)
 
+
+class TestApp(ComApp):
     # ---- colagem ----
 
     def test_lista_colada_junto_do_comando(self):
@@ -93,3 +98,31 @@ class TestApp(unittest.TestCase):
         self.assertNotIn(senha, self.saida.getvalue())
         self.assertIn("•" * len(senha), self.saida.getvalue())
         self.assertNotIn(senha, "\n".join(historico.ler()))
+
+
+class TestEstoqueNoApp(ComApp):
+    def test_pns_e_texto_na_mesma_lista(self):
+        self.digitar("/estoque 60126038 60126040")
+        self.app.tecla_no_comando("enter")
+        self.app.executar_se_nao_for_colagem(TecladoFalso(list("*dt(2)*") + ["enter"]))
+        self.assertEqual(self.app.itens, ["60126038", "60126040", "*dt(2)*"])
+        self.app.tecla_na_lista("enter", 1.0)
+        saida = self.saida.getvalue()
+        self.assertIn("Concluído · 3 de 3", saida)
+        self.assertNotIn("consultando um por vez", saida)
+
+
+class TestPrecosNoApp(ComApp):
+    def test_sem_pedido_mostra_descricao_e_vai_para_o_ctrl_v(self):
+        self.digitar("/precos 60126038 60149998 00347357")
+        self.app.tecla_no_comando("enter")
+        self.app.executar_se_nao_for_colagem(TecladoFalso())
+        self.app.tecla_na_lista("enter", 1.0)
+        saida = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", self.saida.getvalue())  # sem as cores
+        self.assertRegex(saida, r"× 60149998 +RELÉ 12V 25A NA DT\(2\) C/ DIODO +Nenhum pedido encontrado")
+        self.assertIn("2 com sucesso", saida)
+        self.assertIn("1 com falha", saida)
+        self.assertNotIn("Falharam", saida)
+        linhas = self.copiado.call_args[0][0].split("\n")
+        self.assertEqual(linhas[1], "60149998\tRELÉ 12V 25A NA DT(2) C/ DIODO")
+        self.assertEqual(len(linhas[0].split("\t")), 3)

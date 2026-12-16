@@ -47,3 +47,28 @@ class TestPrecos(unittest.TestCase):
         with mock.patch.object(cambio, "cotacao", side_effect=cambio.ErroCambio("sem rede")):
             resultado = precos.por_lote(simulacao.SessaoSimulada(), ["60126038"])
         self.assertIn("sem rede", str(resultado["60126038"]))
+
+    def test_sem_pedido_traz_a_descricao_da_mm03(self):
+        resultado = precos.por_lote(simulacao.SessaoSimulada(), ["60126038", "60149998", "x-erro"])
+        self.assertIsInstance(resultado["60149998"], precos.SemPedido)
+        self.assertEqual(resultado["60149998"].texto, "RELÉ 12V 25A NA DT(2) C/ DIODO")
+        self.assertIn("Nenhum pedido encontrado", str(resultado["60149998"]))
+        self.assertIn("não existe", str(resultado["x-erro"]))  # material que não existe continua falhando
+
+    def test_sem_pedido_um_por_vez(self):
+        resultado = precos.por_item(simulacao.SessaoSimulada(), "60149998")
+        self.assertTrue(resultado.falhou)
+        self.assertEqual(resultado.texto, "RELÉ 12V 25A NA DT(2) C/ DIODO")
+
+    def test_planilha_recebe_descricao_sem_preco(self):
+        import os, tempfile
+        from src import planilha
+        resultado = precos.por_lote(simulacao.SessaoSimulada(), ["60126038", "60149998"])
+        with tempfile.TemporaryDirectory() as pasta:
+            caminho = os.path.join(pasta, "p.xlsx")
+            planilha.criar(caminho, ["PN"], [["60126038"], ["60149998"]])
+            saida = precos.preencher_planilha(caminho, [(2, "60126038"), (3, "60149998")], {"A": "PN"}, resultado)
+            self.assertIn("ficaram sem preço", saida[0])
+            linhas = planilha.ler(caminho)
+        self.assertEqual(linhas[3], {"A": "60149998", "B": "RELÉ 12V 25A NA DT(2) C/ DIODO"})  # sem preço
+        self.assertEqual(linhas[2]["D"], "BRL")

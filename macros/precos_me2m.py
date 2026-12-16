@@ -11,6 +11,7 @@ import unicodedata
 from src import cambio, sap as _sap
 from src.formatos import data_iso, decimal, numero
 from src.sap import ErroSap
+from src.tela import FRACO, RUIM
 
 COMANDO = "precos"
 TITULO = "Preços ME2M"
@@ -63,28 +64,25 @@ def por_lote(sap, materiais):
     sap.tecla("wnd[0]", 8)  # Executar (F8)
 
     grade = sap.grade()
-    if grade is None:
-        _, texto = sap.status()
-        erro = ErroSap(texto or "nenhum pedido de compra encontrado")
-        return {material: erro for material in materiais}
-
-    colunas = _localizar_colunas(grade.colunas())
-    _completar_com_ocultas(grade, colunas, ("material", "documento", "texto", "centro"))
-    _garantir_centro(colunas, centro_na_selecao)
-    if "material" not in colunas:
-        raise ErroSap("a lista da ME2M não tem a coluna Material, nem oculta")
-    por_material = {}
-    for candidato, linha in _candidatos(grade, colunas):
-        por_material.setdefault(_chave(linha[colunas["material"]]), []).append(candidato)
+    por_material, textos = {}, {}
+    if grade is not None:
+        colunas = _localizar_colunas(grade.colunas())
+        _completar_com_ocultas(grade, colunas, ("material", "documento", "texto", "centro"))
+        _garantir_centro(colunas, centro_na_selecao)
+        if "material" not in colunas:
+            raise ErroSap("a lista da ME2M não tem a coluna Material, nem oculta")
+        for candidato, linha in _candidatos(grade, colunas, textos):
+            por_material.setdefault(_chave(linha[colunas["material"]]), []).append(candidato)
 
     resultado = {}
     for material in materiais:
         candidatos = por_material.get(_chave(material))
         try:
-            resultado[material] = _mais_recente(candidatos) if candidatos else ErroSap(SEM_PEDIDO)
-        except cambio.ErroCambio as erro:
+            resultado[material] = (_mais_recente(candidatos) if candidatos
+                                   else _sem_pedido(sap, material, textos.get(_chave(material))))
+        except (cambio.ErroCambio, ErroSap) as erro:
             resultado[material] = ErroSap(str(erro))
-    Preco.ajustar_colunas([valor for valor in resultado.values() if isinstance(valor, Preco)])
+    Preco.ajustar_colunas([valor for valor in resultado.values() if isinstance(valor, (Preco, SemPedido))])
     return resultado
 
 
@@ -97,22 +95,53 @@ def por_item(sap, material):
 
     grade = sap.grade()
     if grade is None:
-        _, texto = sap.status()
-        raise ErroSap(texto or "nenhum pedido de compra encontrado")
+        return _sem_pedido(sap, material)
 
     colunas = _localizar_colunas(grade.colunas())
     _completar_com_ocultas(grade, colunas, ("documento", "texto", "centro"))
     _garantir_centro(colunas, centro_na_selecao)
-    candidatos = [candidato for candidato, _ in _candidatos(grade, colunas)]
+    textos = {}
+    candidatos = [candidato for candidato, _ in _candidatos(grade, colunas, textos)]
     if not candidatos:
-        raise ErroSap(SEM_PEDIDO)
+        return _sem_pedido(sap, material, next(iter(textos.values()), None))
     try:
         return _mais_recente(candidatos)
     except cambio.ErroCambio as erro:
         raise ErroSap(str(erro))
 
 
-SEM_PEDIDO = "nenhum pedido com preço no centro %s" % CENTRO
+SEM_PEDIDO = "Nenhum pedido encontrado"
+CAMPO_MATERIAL_MM03 = "wnd[0]/usr/ctxtRMMG1-MATNR"
+# Texto breve na aba Dados básicos 1 da MM03; se o caminho mudar, é procurado pelo nome.
+CAMPO_TEXTO_MM03 = ("wnd[0]/usr/tabsTABSPR1/tabpSP01/ssubTABFRA1:SAPLMGMM:2004/"
+                    "subSUB1:SAPLMGD1:1002/txtMAKT-MAKTX")
+
+
+def _sem_pedido(sap, material, texto=None):
+    """Part number sem pedido no centro: o texto breve vem da própria ME2M (linhas de
+    outros centros ou sem preço) ou, se ela não mostrou nada, da MM03. Material que
+    não existe falha com a mensagem do SAP."""
+    if texto is None:
+        texto = _texto_da_mm03(sap, material)
+    return SemPedido(material, texto)
+
+
+def _texto_da_mm03(sap, material):
+    sap.texto("wnd[0]/tbar[0]/okcd", "/nmm03")
+    sap.tecla("wnd[0]", 0)
+    sap.texto(CAMPO_MATERIAL_MM03, material)
+    sap.tecla("wnd[0]", 0)
+    sap.conferir_status()  # material que não existe
+    if sap.existe("wnd[1]"):  # seleção de visões: confirma as que já vêm marcadas
+        sap.tecla("wnd[1]", 0)
+        sap.conferir_status()
+    try:
+        return str(sap.ler(CAMPO_TEXTO_MM03) or "")
+    except ErroSap:
+        try:
+            return sap.ler_por_nome("MAKT-MAKTX")
+        except ErroSap:
+            return ""  # sem descrição, mas o part number continua na lista
 
 
 def _preencher_centro(sap):
@@ -132,10 +161,14 @@ def _garantir_centro(colunas, centro_na_selecao):
                       "da ME2M e a lista não tem a coluna Cen." % CENTRO)
 
 
-def _candidatos(grade, colunas):
+def _candidatos(grade, colunas, textos=None):
     """Pedidos do centro com data e preço, como (candidato, linha). Linhas de
-    subtotal, itens sem preço (grátis) e pedidos de outros centros ficam de fora."""
+    subtotal, itens sem preço (grátis) e pedidos de outros centros ficam de fora,
+    mas o texto breve de todas vai para textos ({material: texto})."""
     for ordem, linha in enumerate(grade.valores(list(colunas.values()))):
+        if textos is not None and "texto" in colunas and linha[colunas["texto"]].strip():
+            material = _chave(linha[colunas["material"]]) if "material" in colunas else ""
+            textos.setdefault(material, linha[colunas["texto"]])
         if "centro" in colunas and linha[colunas["centro"]].strip() != CENTRO:
             continue
         data = data_iso(linha[colunas["data"]])
@@ -165,14 +198,17 @@ def _chave(material):
 
 def concluir(linhas, resultados):
     """Copia part number, texto breve e preço unitário, uma linha por part number e na
-    ordem da lista, em três colunas. Sem pedido, a linha leva só o part number; linhas
-    vazias da lista continuam vazias."""
+    ordem da lista, em três colunas. Sem pedido, a linha leva part number e texto breve,
+    sem preço; part numbers que falharam levam só o part number e linhas vazias da lista
+    continuam vazias."""
     from src import area_de_transferencia
 
     valores = []
     for pn in linhas:
         resultado = resultados.get(pn) if pn else None
-        if resultado:
+        if isinstance(resultado, SemPedido):
+            valores.append("%s\t%s" % (pn, resultado.texto))
+        elif resultado:
             valores.append("%s\t%s\t%s" % (pn, resultado.texto, resultado.unitario_texto()))
         else:
             valores.append(pn)
@@ -194,7 +230,7 @@ COLUNAS_DA_PLANILHA = {
 
 def preencher_planilha(caminho, linhas, cabecalho, resultados):
     """Grava descrição (texto breve), preço unitário e moeda ao lado de cada part
-    number da planilha. Linhas sem pedido ficam como estavam."""
+    number da planilha. Linhas sem pedido recebem só a descrição."""
     from src import planilha
 
     titulos = {_sem_acento(titulo): coluna for coluna, titulo in cabecalho.items()}
@@ -213,7 +249,10 @@ def preencher_planilha(caminho, linhas, cabecalho, resultados):
 
     for linha, pn in linhas:
         resultado = resultados.get(pn)
-        if resultado:
+        if isinstance(resultado, SemPedido):
+            if resultado.texto:
+                valores[linha] = {colunas["descricao"]: resultado.texto}
+        elif resultado:
             valores[linha] = {colunas["descricao"]: resultado.texto,
                               colunas["preco"]: round(resultado.unitario, 6),
                               colunas["moeda"]: resultado.moeda}
@@ -221,14 +260,35 @@ def preencher_planilha(caminho, linhas, cabecalho, resultados):
     if not preenchidas:
         return ["Nenhum preço encontrado; a planilha não foi alterada."]
     planilha.preencher(caminho, valores, estilos)
-    if preenchidas < len(linhas):
-        return ["Linhas sem pedido no centro %s ficaram como estavam na planilha." % CENTRO]
+    com_preco = len([pn for _, pn in linhas if isinstance(resultados.get(pn), Preco)])
+    if com_preco < len(linhas):
+        return ["Linhas sem pedido no centro %s ficaram sem preço na planilha." % CENTRO]
     return []
 
 
 def _sem_acento(texto):
     texto = unicodedata.normalize("NFKD", texto.strip().lower())
     return "".join(letra for letra in texto if not unicodedata.combining(letra))
+
+
+class SemPedido:
+    """Part number sem pedido com preço no centro. Conta como falha, mas mostra o texto
+    breve na tela e vai para o Ctrl+V; o aviso fica no lugar do preço e da data."""
+    falhou = True
+
+    def __init__(self, material, texto=""):
+        self.material = material
+        self.texto = " ".join(texto.split())
+        self.largura_do_texto = Preco.LARGURA_DO_TEXTO
+
+    def trechos(self):
+        texto = self.texto
+        if len(texto) > self.largura_do_texto:
+            texto = texto[:self.largura_do_texto - 1] + "…"
+        return [(texto.ljust(self.largura_do_texto) + "  ", FRACO), (SEM_PEDIDO, RUIM)]
+
+    def __str__(self):
+        return "  ".join(texto for texto, _ in self.trechos())
 
 
 class Preco:
@@ -249,7 +309,7 @@ class Preco:
         if not precos:
             return
         texto = min(cls.LARGURA_DO_TEXTO, max(len(preco.texto) for preco in precos))
-        valor = max(len(preco.unitario_texto()) for preco in precos)
+        valor = max([len(preco.unitario_texto()) for preco in precos if isinstance(preco, Preco)] or [0])
         for preco in precos:
             preco.largura_do_texto, preco.largura_do_preco = texto, valor
 

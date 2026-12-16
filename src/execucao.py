@@ -57,9 +57,12 @@ class Execucao:
         vírgula pode ser decimal numa coluna de preço ao lado)."""
         if getattr(self.ativa, "TEXTO_LIVRE", False):
             # Cada linha é um item inteiro, com espaços (ex.: uma busca como "*cabo ext*").
+            # A macro pode dividir a linha com dividir() (ex.: vários part numbers numa linha).
+            dividir = getattr(self.ativa, "dividir", lambda linha: [linha])
             for linha in texto.splitlines():
-                if linha.strip() and linha.strip() not in self.itens:
-                    self.itens.append(linha.strip())
+                for item in dividir(linha.strip()) if linha.strip() else []:
+                    if item not in self.itens:
+                        self.itens.append(item)
             return
         if primeira_coluna:
             for linha in texto.splitlines():
@@ -123,6 +126,15 @@ class Execucao:
         def registrar(item, retorno):
             nonlocal feitos
             resultados[item] = retorno
+            # Um resultado com falhou = True conta como falha, mas segue para concluir()
+            # e preencher_planilha(); trechos() diz como ele aparece na linha.
+            if getattr(retorno, "falhou", False):
+                falhas.append(item)
+                registro.info("/%s: item %s · %s", macro.COMANDO, item, retorno)
+                self.tela.imprimir(("  × ", RUIM), item.ljust(largura_do_item),
+                                   *[("  " + texto, cor) if indice == 0 else (texto, cor)
+                                     for indice, (texto, cor) in enumerate(retorno.trechos())])
+                return
             feitos += 1
             texto = str(retorno) if retorno is not None else getattr(macro, "SUCESSO", "ok")
             self.tela.imprimir(("  √ ", BOM), item.ljust(largura_do_item), ("  " + texto, FRACO))
@@ -132,8 +144,8 @@ class Execucao:
             registro.erro("/%s: item %s" % (macro.COMANDO, item), erro)
             self.tela.imprimir(("  × ", RUIM), item.ljust(largura_do_item), ("  %s" % erro, RUIM))
 
-        # por_lote() trata todos os itens de uma vez e devolve {item: resultado ou exceção}.
-        # Se ele não conseguir, a macro segue item a item com por_item().
+        # por_lote() trata os itens de uma vez e devolve {item: resultado ou exceção}; os
+        # itens que ele não devolver seguem com por_item(). Se ele falhar, vão todos um a um.
         pendentes = list(itens)
         if preparada and itens and hasattr(macro, "por_lote"):
             self.mostrar_andamento("Consultando %d %s..." % (total, macro.ROTULO), cancelavel=False)
@@ -146,6 +158,9 @@ class Execucao:
             if lote is not None:
                 pendentes = []
                 for item in itens:
+                    if item not in lote:
+                        pendentes.append(item)
+                        continue
                     retorno = lote.get(item)
                     if isinstance(retorno, Exception):
                         falhar(item, retorno)
@@ -214,6 +229,5 @@ class Execucao:
             self.tela.imprimir(("  Concluído · %d de %d" % (feitos, total), BOM))
         else:
             self.tela.imprimir("  Concluído · ", ("%d com sucesso" % feitos, BOM), " · ", ("%d com falha" % len(falhas), RUIM))
-            self.tela.imprimir(("  Falharam: " + ", ".join(falhas), FRACO))
         self.tela.imprimir()
         self.voltar_ao_comando()
