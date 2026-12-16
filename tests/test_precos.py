@@ -73,12 +73,14 @@ class TestPrecos(unittest.TestCase):
         self.assertEqual(linhas[3], {"A": "60149998", "B": "RELÉ 12V 25A NA DT(2) C/ DIODO"})  # sem preço
         self.assertEqual(linhas[2]["D"], "BRL")
 
-    def test_preco_com_duas_casas_ou_quatro_abaixo_de_um_real(self):
+    def test_preco_sempre_com_duas_casas_e_nunca_zero(self):
         casos = {(1278875, 10000): "127,89", (376, 10): "37,60", (20766, 100): "207,66",
-                 (360716, 1000): "360,72", (5, 1): "5,00", (9949, 10000): "0,9949", (9999, 10000): "1,00", (1, 1): "1,00",
-                 # abaixo de R$ 1,00: 4 casas, para não virar 0,00
-                 (123, 10000): "0,0123", (5, 100): "0,0500", (125, 100000): "0,0013"}
+                 (360716, 1000): "360,72", (5, 1): "5,00", (9999, 10000): "1,00",
+                 # abaixo de R$ 1,00: as mesmas 2 casas
+                 (1234, 10000): "0,12", (125, 1000): "0,13", (5, 100): "0,05",
+                 # arredondaria para 0,00: sai 0,01
+                 (1, 1000): "0,01", (4, 1000): "0,01", (1, 100000): "0,01"}
         for (preco, por), esperado in casos.items():
             resultado = precos.Preco(preco, por, "BRL", "", "2026-12-01")
-            self.assertEqual(resultado.unitario_texto(), esperado)
+            self.assertEqual(resultado.unitario_texto(), esperado, (preco, por))
             self.assertEqual(resultado.unitario_arredondado, float(esperado.replace(",", ".")))

@@ -319,24 +319,18 @@ class Preco:
         return self.preco / self.por * (self.cotacao.valor if self.cotacao else 1)
 
     @property
-    def casas(self):
-        """2 casas; abaixo de R$ 1,00, 4 casas, para peça barata não perder precisão
-        (0,0123 não vira 0,01). Nunca 3: uma planilha em inglês leria a vírgula como
-        milhar (360,716 viraria 360716)."""
-        return 2 if self._arredondar(2) >= 1 else 4  # 0,999 já sai como 1,00
-
-    def _arredondar(self, casas):
-        """Arredondado como dinheiro (0,125 vira 0,13), não como o float do Python."""
-        passo = Decimal(1).scaleb(-casas)
-        return float(Decimal(repr(self.unitario)).quantize(passo, rounding=ROUND_HALF_UP))
-
-    @property
     def unitario_arredondado(self):
-        """O mesmo valor na tela, no Ctrl+V e na planilha."""
-        return self._arredondar(self.casas)
+        """Preço unitário com 2 casas, arredondado como dinheiro (0,125 vira 0,13, não
+        como o float do Python). Preço que arredondaria para 0,00 sai como 0,01: a
+        peça tem preço e não pode parecer de graça. É o mesmo valor na tela, no
+        Ctrl+V e na planilha."""
+        valor = float(Decimal(repr(self.unitario)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+        return valor if valor > 0 else 0.01
 
     def unitario_texto(self):
-        return decimal(self.unitario_arredondado, minimo=self.casas, maximo=self.casas)
+        """Sempre 2 casas (207,66 · 37,60): com 3 casas, uma planilha em inglês leria
+        a vírgula como milhar (360,716 viraria 360716)."""
+        return decimal(self.unitario_arredondado, minimo=2, maximo=2)
 
     # Larguras máximas das colunas na tela (o texto breve do SAP tem até 40 caracteres).
     # Consultando um part number por vez, cada linha sai antes das outras e usa estas.
