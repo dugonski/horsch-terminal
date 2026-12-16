@@ -14,6 +14,7 @@ FRACO = "38;2;140;140;140"         # cinza
 BOM = "1;38;2;255;255;255"         # branco forte
 RUIM = DESTAQUE
 TITULO = "1;38;2;255;255;255"
+SELO = "1;38;2;255;255;255;48;2;" + VERMELHO_HORSCH  # branco forte sobre o vermelho da logo
 
 
 def _montar(partes, limite=0):

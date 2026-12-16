@@ -293,8 +293,8 @@ em texto puro. Rode `/login --senha` e apague essa linha do arquivo.
 Depois de atualizar, feche e abra o app de novo.
 
 Ao abrir, o app confere sozinho, em segundo plano, se a `main` tem uma versão mais
-nova. Se tiver, a linha de dica embaixo da caixa mostra
-`v0.12.0-alpha disponível: /atualizar`. Sem acesso ao GitHub, nada aparece e o app
+nova. Se tiver, a linha de dica embaixo da caixa mostra, à direita, um selo
+vermelho com a versão nova (`↑ v0.12.0-alpha`) e o `/atualizar` ao lado. Sem acesso ao GitHub, nada aparece e o app
 abre normalmente.
 
 - Configurações, histórico e macros que você criou não são tocados, e o app nunca

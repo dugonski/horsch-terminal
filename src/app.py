@@ -9,7 +9,7 @@ import time
 
 from . import atalho, atualizador, cofre, credenciais, historico, logo, planilha, preferencias, registro, sap
 from .execucao import Execucao
-from .tela import BOM, DESTAQUE, FRACO, RUIM, TITULO, Teclado, Tela
+from .tela import BOM, DESTAQUE, FRACO, RUIM, SELO, TITULO, Teclado, Tela
 
 
 class Comando:
@@ -578,7 +578,7 @@ class App(Execucao):
             else:
                 dica = [("  / para comandos · Ctrl+C para sair", FRACO)]
                 if self.nova_versao:
-                    dica += [("   ·   ", FRACO), ("v%s disponível" % self.nova_versao, DESTAQUE), (": /atualizar", FRACO)]
+                    dica = self.dica_com_selo(dica)
                 linhas.append(dica)
         for indice, comando in enumerate(sugestoes):
             nome = "  /" + comando.nome.ljust(self.coluna) + "  "
@@ -588,6 +588,14 @@ class App(Execucao):
                 linhas.append([(nome + comando.descricao, FRACO)])
 
         self.tela.desenhar(linhas, (linha_da_entrada, 4 + self.cursor - inicio))
+
+    def dica_com_selo(self, dica):
+        """Versão nova: selo vermelho alinhado à direita da dica, com o /atualizar ao
+        lado. Em janela estreita, o selo vem logo depois da dica."""
+        selo = [(" ↑ v%s " % self.nova_versao, SELO), ("  /atualizar", FRACO)]
+        usado = sum(len(texto) for texto, _ in dica + selo)
+        folga = self.tela.largura - usado - 2  # 2 colunas de margem, como a caixa
+        return dica + [" " * max(3, folga)] + selo
 
     def desenhar_senha(self):
         """Caixa da senha: só bolinhas, nada do texto digitado vai para a tela."""

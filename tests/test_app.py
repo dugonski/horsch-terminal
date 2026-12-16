@@ -73,7 +73,10 @@ class TestApp(ComApp):
     def test_aviso_de_versao_nova(self):
         self.app.nova_versao = "9.9.9-alpha"
         self.app.desenhar_entrada()
-        self.assertIn("v9.9.9-alpha disponível", self.saida.getvalue())
+        linha = next(linha for linha in self.saida.getvalue().split("\n") if "9.9.9" in linha)
+        self.assertIn("\x1b[1;38;2;255;255;255;48;2;195;23;39m ↑ v9.9.9-alpha \x1b[0m", linha)  # o selo
+        self.assertIn("/atualizar", linha)
+        self.assertIn("/ para comandos", linha)
 
     # ---- login e senha ----
 
