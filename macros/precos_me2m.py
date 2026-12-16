@@ -205,8 +205,9 @@ def _chave(material):
 
 
 def concluir(linhas, resultados):
-    """Copia part number, texto breve e preço unitário, uma linha por part number e na
-    ordem da lista, em três colunas. Sem pedido, a linha leva part number e texto breve,
+    """Copia part number, texto breve, preço unitário em reais, preço original e moeda
+    original, uma linha por part number e na ordem da lista. O preço original vem
+    depois do preço em reais para não mudar as colunas de quem já colava. Sem pedido, a linha leva part number e texto breve,
     sem preço; part numbers que falharam levam só o part number e linhas vazias da lista
     continuam vazias."""
     from src import area_de_transferencia
@@ -217,7 +218,8 @@ def concluir(linhas, resultados):
         if isinstance(resultado, SemPedido):
             valores.append("%s\t%s" % (pn, resultado.texto))
         elif resultado:
-            valores.append("%s\t%s\t%s" % (pn, resultado.texto, resultado.unitario_texto()))
+            valores.append("\t".join((pn, resultado.texto, resultado.unitario_texto(),
+                                      resultado.original_texto(com_moeda=False), resultado.moeda_original)))
         else:
             valores.append(pn)
     if area_de_transferencia.copiar("\n".join(valores)):
@@ -227,18 +229,20 @@ def concluir(linhas, resultados):
         valor.replace("\t", "  ") or "-" for valor in valores]
 
 
-# Colunas da planilha: achadas pelo cabeçalho da linha 1; sem cabeçalho, B, C e D.
+# Colunas da planilha: achadas pelo cabeçalho da linha 1; sem cabeçalho, B a F.
 # (coluna padrão, nomes aceitos no cabeçalho, título escrito quando ele está vazio)
 COLUNAS_DA_PLANILHA = {
     "descricao": ("B", ("descricao", "texto breve", "texto"), "Descrição"),
     "preco": ("C", ("preco", "preco unitario", "preco liquido"), "Preço"),
     "moeda": ("D", ("moeda",), "Moeda"),
+    "original": ("E", ("preco original",), "Preço original"),
+    "moeda_original": ("F", ("moeda original",), "Moeda original"),
 }
 
 
 def preencher_planilha(caminho, linhas, cabecalho, resultados):
-    """Grava descrição (texto breve), preço unitário e moeda ao lado de cada part
-    number da planilha. Linhas sem pedido recebem só a descrição."""
+    """Grava descrição (texto breve), preço unitário, moeda, preço original e moeda
+    original ao lado de cada part number da planilha. Linhas sem pedido recebem só a descrição."""
     from src import planilha
 
     titulos = {_sem_acento(titulo): coluna for coluna, titulo in cabecalho.items()}
@@ -263,7 +267,9 @@ def preencher_planilha(caminho, linhas, cabecalho, resultados):
         elif resultado:
             valores[linha] = {colunas["descricao"]: resultado.texto,
                               colunas["preco"]: resultado.unitario_arredondado,
-                              colunas["moeda"]: resultado.moeda}
+                              colunas["moeda"]: resultado.moeda,
+                              colunas["original"]: resultado.original,
+                              colunas["moeda_original"]: resultado.moeda_original}
     preenchidas = len([linha for linha in valores if linha != 1 or 1 not in estilos])
     if not preenchidas:
         return ["Nenhum preço encontrado; a planilha não foi alterada."]
@@ -323,11 +329,20 @@ class Preco:
         for preco in precos:
             preco.largura_do_texto, preco.largura_do_preco = texto, valor
 
-    def original_texto(self):
+    @property
+    def original(self):
         """O preço como está no SAP, só dividido pela unidade de preço, na moeda do
-        pedido e sem arredondar: 5500,18 EUR por 100 vira "55,0018 EUR"."""
-        moeda = self.cotacao.moeda if self.cotacao else self.moeda
-        return "%s %s" % (decimal(self.preco / self.por, minimo=2, maximo=6), moeda)
+        pedido e sem arredondar: 5500,18 EUR por 100 vira 55,0018."""
+        return round(self.preco / self.por, 6)
+
+    @property
+    def moeda_original(self):
+        return self.cotacao.moeda if self.cotacao else self.moeda
+
+    def original_texto(self, com_moeda=True):
+        """"55,0018 EUR" na tela; sem a moeda, o número para o Ctrl+V."""
+        texto = decimal(self.original, minimo=2, maximo=6)
+        return "%s %s" % (texto, self.moeda_original) if com_moeda else texto
 
     @property
     def unitario(self):

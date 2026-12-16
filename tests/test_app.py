@@ -132,7 +132,7 @@ class TestPrecosNoApp(ComApp):
         self.assertNotIn("Falharam", saida)
         linhas = self.copiado.call_args[0][0].split("\n")
         self.assertEqual(linhas[1], "60149998\tRELÉ 12V 25A NA DT(2) C/ DIODO")
-        self.assertEqual(len(linhas[0].split("\t")), 3)
+        self.assertEqual(linhas[0].split("\t")[2:], ["443,31", "55,0018", "EUR"])  # reais, original e moeda
 
 
 class TestMenuDeComandos(ComApp):

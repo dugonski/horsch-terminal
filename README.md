@@ -128,7 +128,7 @@ a lista direto da tela do SAP, sem exportar planilha.
   app mostra a PTAX usada e a taxa: `Valor EUR: 6,2345 · Taxa importação: 1,3`.
 - **Preço original**: a tabela também mostra o preço exato do SAP, na moeda do pedido,
   só dividido pela unidade de preço e sem arredondar (5500,18 EUR por 100 vira
-  55,0018 EUR). Ele aparece só na tela; o Ctrl+V e a planilha levam o preço em reais.
+  55,0018 EUR). Ele também vai para o Ctrl+V e para a planilha, depois do preço em reais.
 - **Centro 8500**: preenchido na seleção da ME2M e conferido pela coluna Cen.
 - **Ignorados**: itens com preço zero e linhas de subtotal.
 - **Formato**: sempre 2 casas, arredondado como dinheiro (127,8875 vira 127,89;
@@ -143,8 +143,9 @@ a lista direto da tela do SAP, sem exportar planilha.
 1. Selecione a coluna de part numbers (pode incluir colunas ao lado) e copie.
 2. No terminal: `/precos`, cole e tecle Enter duas vezes.
 3. Quando aparecer "Copiado para o Ctrl+V", clique na célula onde a tabela
-   deve começar e cole. Saem três colunas, na mesma ordem da lista: **part number**,
-   **texto breve** e **preço** (em reais). Part numbers sem pedido vêm com a descrição
+   deve começar e cole. Saem cinco colunas, na mesma ordem da lista: **part number**,
+   **texto breve**, **preço** (em reais), **preço original** (o do SAP, dividido pela
+   unidade de preço) e **moeda original** (EUR, BRL...). Part numbers sem pedido vêm com a descrição
    e sem preço; linhas vazias continuam vazias.
 
 Part number sem pedido no centro 8500 aparece com a barra vermelha, a descrição e
@@ -157,16 +158,17 @@ quando a ME2M não mostra nada do material.
 
 (ou digite `/precos` e arraste o arquivo para o terminal)
 
-| A          | B         | C     | D     |
-|------------|-----------|-------|-------|
-| PartNumber | Descrição | Preço | Moeda |
-| 60103019   |           |       |       |
-| 60217124   |           |       |       |
+| A          | B         | C     | D     | E              | F              |
+|------------|-----------|-------|-------|----------------|----------------|
+| PartNumber | Descrição | Preço | Moeda | Preço original | Moeda original |
+| 60103019   |           |       |       |                |                |
+| 60217124   |           |       |       |                |                |
 
 - Os part numbers vêm da **coluna A** da primeira aba, quantos houver. A linha 1 é
   tratada como cabeçalho quando não tem números.
-- O app preenche **Descrição**, **Preço** (unitário em reais, gravado como número) e
-  **Moeda** (BRL). As colunas são achadas pelo cabeçalho; sem cabeçalho, usa B, C e D.
+- O app preenche **Descrição**, **Preço** (unitário em reais, gravado como número),
+  **Moeda** (BRL), **Preço original** (o do SAP, sem arredondar, como número) e **Moeda
+  original**. As colunas são achadas pelo cabeçalho; sem cabeçalho, usa B a F.
   Títulos que faltarem na linha 1 são escritos com a formatação da A1.
 - Só essas células mudam: formatação, outras colunas e outras abas ficam como
   estavam. Linhas sem pedido recebem só a descrição.

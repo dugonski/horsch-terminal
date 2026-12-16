@@ -38,9 +38,10 @@ class TestPrecos(unittest.TestCase):
         with mock.patch("src.area_de_transferencia.copiar", side_effect=lambda texto: copiado.append(texto) or True):
             saida = precos.concluir(["60126038", "", "sem-pedido"], {"60126038": resultado["60126038"]})
         self.assertEqual(saida, ["Copiado para o Ctrl+V"])
-        pn, descricao, preco = copiado[0].split("\n")[0].split("\t")
+        pn, descricao, preco, original, moeda = copiado[0].split("\n")[0].split("\t")
         self.assertEqual((pn, descricao), ("60126038", "Chicote PWR Relé 038"))
         self.assertEqual(preco, resultado["60126038"].unitario_texto())
+        self.assertEqual((original, moeda), ("55,0018", "EUR"))  # exato do SAP, depois do preço em reais
         self.assertEqual(copiado[0].split("\n")[1:], ["", "sem-pedido"])
 
     def test_euro_com_a_taxa_da_empresa(self):
@@ -90,6 +91,8 @@ class TestPrecos(unittest.TestCase):
             linhas = planilha.ler(caminho)
         self.assertEqual(linhas[3], {"A": "60149998", "B": "RELÉ 12V 25A NA DT(2) C/ DIODO"})  # sem preço
         self.assertEqual(linhas[2]["D"], "BRL")
+        self.assertEqual((linhas[2]["E"], linhas[2]["F"]), ("55.0018", "EUR"))  # preço original e moeda
+        self.assertEqual(linhas[1]["E"], "Preço original")
 
     def test_preco_sempre_com_duas_casas_e_nunca_zero(self):
         casos = {(1278875, 10000): "127,89", (376, 10): "37,60", (20766, 100): "207,66",
