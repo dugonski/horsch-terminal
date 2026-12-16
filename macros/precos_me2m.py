@@ -12,6 +12,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from src import cambio, sap as _sap
 from src.formatos import data_iso, decimal, numero
 from src.sap import ErroSap
+from src.tabela import COPIADO, Tabela
 from src.tela import FRACO, RUIM
 
 COMANDO = "precos"
@@ -21,6 +22,7 @@ RESUMO = "Preço do último pedido de compra (ME2M)"  # texto curto do menu de c
 ROTULO = "part numbers"
 ROTULO_SINGULAR = "part number"
 LINHAS = True  # uma linha colada = um item, para os preços voltarem alinhados
+CONTEXTO = "centro 8500"  # aparece no título, ao lado da quantidade
 
 CENTRO = "8500"
 CAMPO_MATERIAL = "wnd[0]/usr/ctxtEM_MATNR-LOW"
@@ -215,7 +217,7 @@ def concluir(linhas, resultados):
         else:
             valores.append(pn)
     if area_de_transferencia.copiar("\n".join(valores)):
-        return ["Conteúdo copiado para o Ctrl+V"]
+        return [COPIADO]
     # Sem área de transferência: mostra na tela, para copiar à mão.
     return ["Não foi possível copiar automaticamente. Preços na ordem da lista:"] + [
         valor.replace("\t", "  ") or "-" for valor in valores]
@@ -383,3 +385,27 @@ def _localizar_colunas(disponiveis):
             ", ".join(nomes_legiveis[chave] for chave in faltando),
             ", ".join(titulo or nome for nome, titulo in disponiveis)))
     return achadas
+
+
+def tabela(itens, resultados, erros):
+    """Uma linha por part number: descrição, preço unitário em reais e data do pedido."""
+    linhas, contagem = [], {"ok": 0, "sem": 0, "erro": 0}
+    for pn in itens:
+        resultado = resultados.get(pn)
+        if isinstance(resultado, Preco):
+            contagem["ok"] += 1
+            linhas.append((True, [(pn, "forte"), (resultado.texto, "normal"), ("R$ " + resultado.unitario_texto(), "forte"),
+                                  (".".join(reversed(resultado.data.split("-"))), "fraco")]))
+        elif isinstance(resultado, SemPedido):
+            contagem["sem"] += 1
+            linhas.append((False, [(pn, "forte"), (resultado.texto, "normal"), ("sem pedido", "ruim"), ("-", "fraco")]))
+        else:
+            contagem["erro"] += 1
+            linhas.append((False, [(pn, "forte"), (str(erros.get(pn, "sem resultado")), "ruim"), ("", "fraco"), ("", "fraco")]))
+    resumo = [("%d %s" % (contagem["ok"], "encontrado" if contagem["ok"] == 1 else "encontrados"), True)]
+    if contagem["sem"]:
+        resumo.append(("%d sem pedido" % contagem["sem"], False))
+    if contagem["erro"]:
+        resumo.append(("%d com erro" % contagem["erro"], False))
+    colunas = (("PART NUMBER", "<"), ("DESCRIÇÃO", "<"), ("PREÇO UN.", ">"), ("ÚLT. PEDIDO", "<"))
+    return Tabela(colunas, linhas, resumo)

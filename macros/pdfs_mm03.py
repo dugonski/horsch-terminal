@@ -42,3 +42,20 @@ def por_item(sap, material):
 
     sap.botao(BARRA_DO_TITULO, "ZZZ_VIEW")
     # O próximo item recomeça com /nmm03, que sai desta tela de exibição.
+
+
+def tabela(itens, resultados, erros):
+    """Uma linha por part number: PDF aberto ou o erro do SAP."""
+    from src.tabela import Tabela
+
+    linhas = []
+    for item in itens:
+        if item in erros:
+            linhas.append((False, [(item, "forte"), (str(erros[item]), "ruim")]))
+        else:
+            linhas.append((True, [(item, "forte"), ("PDF aberto no navegador", "fraco")]))
+    abertos = len(itens) - len(erros)
+    resumo = [("%d %s" % (abertos, "aberto" if abertos == 1 else "abertos"), True)] if abertos or not erros else []
+    if erros:
+        resumo.append(("%d com falha" % len(erros), False))
+    return Tabela((("PART NUMBER", "<"), ("RESULTADO", "<")), linhas, resumo)

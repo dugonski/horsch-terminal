@@ -60,6 +60,15 @@ Acessibilidade e Scripting > Scripting.
 3. Nas macros que recebem uma lista, cole os itens (um por linha, ou separados por
    espaço, vírgula ou ponto e vírgula), tecle Enter e depois Enter de novo com a
    linha vazia. Também dá para passar a lista junto do comando: `/pdfs 60103019 60217124`.
+4. No fim, o resultado aparece numa tabela: cada linha tem uma barra **verde** (deu
+   certo) ou **vermelha** (falhou ou não achou), e a última linha resume a consulta,
+   o tempo e se o resultado foi copiado para o Ctrl+V:
+
+        PART NUMBER   DESCRIÇÃO              PREÇO UN.   ÚLT. PEDIDO
+     ▌  60126038      Chicote PWR Relé 038   R$ 341,01   16.11.2026
+     ▌  60149998      RELÉ 12V 25A NA DT…   sem pedido   -
+
+     ▌ 1 encontrado   ▌ 1 sem pedido   ·   4,1 s   ·   Copiado para o Ctrl+V
 
 Outras teclas:
 
@@ -125,13 +134,13 @@ a lista direto da tela do SAP, sem exportar planilha.
 
 1. Selecione a coluna de part numbers (pode incluir colunas ao lado) e copie.
 2. No terminal: `/precos`, cole e tecle Enter duas vezes.
-3. Quando aparecer "Conteúdo copiado para o Ctrl+V", clique na célula onde a tabela
+3. Quando aparecer "Copiado para o Ctrl+V", clique na célula onde a tabela
    deve começar e cole. Saem três colunas, na mesma ordem da lista: **part number**,
    **texto breve** e **preço** (em reais). Part numbers sem pedido vêm com a descrição
    e sem preço; linhas vazias continuam vazias.
 
-Part number sem pedido no centro 8500 aparece em vermelho, com a descrição e
-"Nenhum pedido encontrado" no lugar do preço e da data. A descrição vem da MM03
+Part number sem pedido no centro 8500 aparece com a barra vermelha, a descrição e
+"sem pedido" no lugar do preço e da data. A descrição vem da MM03
 quando a ME2M não mostra nada do material.
 
 ### Com uma planilha `.xlsx`
@@ -176,8 +185,9 @@ pode misturar os dois (cole uma coluna do Excel, um por linha).
 Um item só com números (ex.: `60126038`) é um part number. Todos os part numbers da
 lista vão **numa consulta só da LX02**, pela seleção múltipla de material:
 
-    √ 60126038  CABO EXT. DT(2) 1000        4 PEÇ
-    √ 60000000  sem estoque disponível no depósito 850
+        PART NUMBER   DESCRIÇÃO              DISPONÍVEL   BUSCA
+     ▌  60126038      CABO EXT. DT(2) 1000        4 PEÇ   60126038
+     ▌  60000000                            sem estoque   60000000
 
 - O estoque é somado por material; posições **PERDA** não contam.
 - O Ctrl+V traz part number, texto breve e quantidade, na ordem da lista, **inclusive
@@ -195,8 +205,12 @@ lista vão **numa consulta só da LX02**, pela seleção múltipla de material:
 3. Com uma **lista de nomes**, consulta um nome de cada vez e junta tudo numa
    **lista final**, sem repetidos: o material achado por dois nomes (ou por um nome e
    pelo part number) entra uma vez só.
-4. Mostra só os materiais com estoque, com o método usado e o tempo de cada busca, e
-   copia a lista final para o Ctrl+V (material, texto breve e quantidade).
+4. Acima da tabela, uma linha de **selos** mostra cada busca e quantos materiais com
+   estoque ela achou (em vermelho, as que não acharam nada). A tabela traz só os
+   materiais com estoque, com a coluna **Busca** dizendo quais nomes acharam cada um,
+   e a lista final vai para o Ctrl+V (material, texto breve e quantidade).
+
+        Buscas   *cabo ext*  4 com estoque     *nada aqui*  nenhum
 
     /estoque cabo ext dt(2)
     chicote pwr
@@ -211,7 +225,7 @@ A LS24 e a LX02 sempre consultam o **depósito 850** e o **centro 8500**.
 - Os part numbers ou buscas vêm da **coluna A** da primeira aba, um por linha. A linha
   1 só é pulada se for um título como **PN**, **Part number**, **Busca**, **Texto** ou
   **Material**, porque uma busca como `cabo ext` também não tem números.
-- A tela mostra a mesma tabela de sempre, e o resultado é gravado numa planilha nova
+- A tela mostra a mesma tabela, e o resultado é gravado numa planilha nova
   na mesma pasta, **`buscas - estoque.xlsx`**, com as colunas Busca, Material, Texto
   breve, Estoque disponível e UMB, uma linha por material, sem repetidos (a coluna
   Busca lista todos os nomes que acharam o material). Das buscas por texto, só entram
@@ -230,7 +244,8 @@ consultar estoque (por isso é mais rápido que o `/estoque`).
 
 1. Cada nome é procurado **de um por vez** na busca de material (F4) da LS24, só em
    português. Sem asteriscos, procura em qualquer parte: `cabo ext` vira `*cabo ext*`.
-2. Cada nome mostra quantos materiais achou; nome sem resultado aparece com ×.
+2. Uma linha de **selos** mostra cada nome e quantos materiais achou; nome sem
+   resultado fica em vermelho.
 3. No fim, todos viram uma **lista final**, na ordem da lista colada e sem repetir
    part number (o material achado por dois nomes entra uma vez).
 4. A lista vai para o Ctrl+V em duas colunas: **part number** e **descrição**.
@@ -340,6 +355,7 @@ e por isso sobrevivem às atualizações:
 | `src/app.py` | Teclado, comandos e caixa de entrada |
 | `src/execucao.py` | Lista de itens, leitura do `.xlsx` de entrada e execução das macros |
 | `src/tela.py` | Desenho da tela e leitura do teclado |
+| `src/tabela.py` | Tabela de resultados no fim das macros |
 | `src/sap.py` | Conexão com o SAP GUI Scripting, login, leitura de grades ALV e listas |
 | `src/simulacao.py` | SAP de mentira usado com `--simular` |
 | `src/planilha.py` | Leitura e preenchimento de `.xlsx` sem bibliotecas externas |
@@ -408,7 +424,9 @@ O que a macro pode definir, além de `por_item`:
 |------|----------------|
 | `inicio(sap)` / `fim(sap)` | Antes e depois de tudo. Devolva `sap.nova_janela("transacao")` em `inicio` e chame `sap.fechar()` em `fim` para rodar numa janela nova. |
 | `por_lote(sap, itens)` | Trata todos os itens de uma vez; se der erro, o app usa `por_item`. |
-| `concluir(linhas, resultados)` | Roda no fim (ex.: copiar resultados para o Ctrl+V). |
+| `concluir(linhas, resultados)` | Roda no fim (ex.: copiar resultados para o Ctrl+V). Devolva `[COPIADO]` (de `src.tabela`) para o resumo mostrar "Copiado para o Ctrl+V". |
+| `tabela(itens, resultados, erros)` | Devolve uma `Tabela` (`src/tabela.py`): colunas, linhas com barra verde ou vermelha, resumo e selos. Sem ela, o app mostra uma linha por item. |
+| `CONTEXTO = "..."` | Texto cinza no título, depois da quantidade de itens (ex.: `centro 8500`). |
 | `preencher_planilha(...)` | Grava os resultados quando a lista veio de um `.xlsx`. |
 | `LINHAS = True` | Recebe a lista linha a linha, com repetidos e linhas vazias. |
 | `TEXTO_LIVRE = True` | Cada linha é um item inteiro, mesmo com espaços. |

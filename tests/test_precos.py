@@ -37,7 +37,7 @@ class TestPrecos(unittest.TestCase):
         copiado = []
         with mock.patch("src.area_de_transferencia.copiar", side_effect=lambda texto: copiado.append(texto) or True):
             saida = precos.concluir(["60126038", "", "sem-pedido"], {"60126038": resultado["60126038"]})
-        self.assertEqual(saida, ["Conteúdo copiado para o Ctrl+V"])
+        self.assertEqual(saida, ["Copiado para o Ctrl+V"])
         pn, descricao, preco = copiado[0].split("\n")[0].split("\t")
         self.assertEqual((pn, descricao), ("60126038", "Chicote PWR Relé 038"))
         self.assertEqual(preco, resultado["60126038"].unitario_texto())

@@ -52,15 +52,15 @@ class TestApp(ComApp):
         self.assertTrue(self.app.decidir_execucao)
         self.app.executar_se_nao_for_colagem(TecladoFalso(list("60126040") + ["enter"]))
         self.assertEqual(self.app.itens, ["60126038", "60126040"])
-        self.assertNotIn("Concluído", self.saida.getvalue())
+        self.assertNotIn("encontrados", self.saida.getvalue())
         self.app.tecla_na_lista("enter", 1.0)
-        self.assertIn("Concluído · 2 de 2", self.saida.getvalue())
+        self.assertIn("2 encontrados", self.saida.getvalue())
 
     def test_comando_digitado_roda_na_hora(self):
         self.digitar("/precos 60126038")
         self.app.tecla_no_comando("enter")
         self.app.executar_se_nao_for_colagem(TecladoFalso())
-        self.assertIn("Concluído · 1 de 1", self.saida.getvalue())
+        self.assertIn("1 encontrado", self.saida.getvalue())
 
     # ---- comandos ----
 
@@ -110,8 +110,10 @@ class TestEstoqueNoApp(ComApp):
         self.app.executar_se_nao_for_colagem(TecladoFalso(list("*dt(2)*") + ["enter"]))
         self.assertEqual(self.app.itens, ["60126038", "60126040", "*dt(2)*"])
         self.app.tecla_na_lista("enter", 1.0)
-        saida = self.saida.getvalue()
-        self.assertIn("Concluído · 3 de 3", saida)
+        saida = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", self.saida.getvalue())  # sem as cores
+        self.assertIn("Buscas   *dt(2)*  5 com estoque ", saida)  # o selo da busca por texto
+        self.assertRegex(saida, r"▌  60126038 +CABO EXT\. DT\(2\) 1000 +4 PEÇ +60126038, \*dt\(2\)\*")
+        self.assertIn("5 com estoque   ·", saida)
         self.assertNotIn("consultando um por vez", saida)
 
 
@@ -122,9 +124,10 @@ class TestPrecosNoApp(ComApp):
         self.app.executar_se_nao_for_colagem(TecladoFalso())
         self.app.tecla_na_lista("enter", 1.0)
         saida = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", self.saida.getvalue())  # sem as cores
-        self.assertRegex(saida, r"× 60149998 +RELÉ 12V 25A NA DT\(2\) C/ DIODO +Nenhum pedido encontrado")
-        self.assertIn("2 com sucesso", saida)
-        self.assertIn("1 com falha", saida)
+        self.assertRegex(saida, r"PART NUMBER +DESCRIÇÃO +PREÇO UN\. +ÚLT\. PEDIDO")  # o cabeçalho
+        self.assertRegex(saida, r"▌  60149998 +RELÉ 12V 25A NA DT\(2\) C/ DIODO +sem pedido +-")
+        self.assertIn("▌ 2 encontrados   ▌ 1 sem pedido", saida)
+        self.assertIn("Copiado para o Ctrl+V", saida)
         self.assertNotIn("Falharam", saida)
         linhas = self.copiado.call_args[0][0].split("\n")
         self.assertEqual(linhas[1], "60149998\tRELÉ 12V 25A NA DT(2) C/ DIODO")

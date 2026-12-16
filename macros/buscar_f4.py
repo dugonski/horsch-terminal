@@ -12,7 +12,7 @@ import time
 
 from src import busca_material
 from src.sap import ErroSap
-from src.tela import FRACO
+from src.tabela import COPIADO, Tabela
 
 COMANDO = "buscar"
 TITULO = "Busca de materiais"
@@ -21,6 +21,7 @@ RESUMO = "Part numbers e descrições pelo texto breve"  # texto curto do menu d
 ROTULO = "nomes"
 ROTULO_SINGULAR = "nome"
 TEXTO_LIVRE = True  # a busca vai inteira, mesmo com espaços
+CONTEXTO = "em português"  # aparece no título, ao lado da quantidade
 # Na planilha de entrada, a linha 1 só é cabeçalho se for um destes títulos.
 CABECALHOS = ("busca", "buscas", "pesquisa", "nome", "nomes", "texto", "texto breve", "descricao", "descrição")
 PLANILHA_NOVA = True  # o resultado vai para "<planilha> - busca.xlsx"; a de entrada não muda
@@ -87,20 +88,40 @@ def lista_final(buscas, resultados):
 
 
 def concluir(linhas, resultados):
-    """Mostra a lista final e copia para o Ctrl+V: part number e descrição."""
+    """Copia a lista final para o Ctrl+V: part number e descrição."""
     from src import area_de_transferencia
 
     final = lista_final(linhas, resultados)
     if not final:
         return []
-    saida = ["Lista final · %d %s" % (len(final), "part number" if len(final) == 1 else "part numbers")]
-    largura = max(len(material) for _, material, _ in final)
-    for _, material, texto in final:
-        saida.append(["    " + material.ljust(largura) + "  ", (texto, FRACO)])
     copia = "\n".join("%s\t%s" % (material, texto) for _, material, texto in final)
-    if area_de_transferencia.copiar(copia):
-        saida.append("Conteúdo copiado para o Ctrl+V")
-    return saida
+    return [COPIADO] if area_de_transferencia.copiar(copia) else [
+        "Não foi possível copiar automaticamente; a lista está na tabela acima."]
+
+
+def tabela(buscas, resultados, erros):
+    """Selos com cada nome e quantos achou, e a lista final sem repetidos."""
+    selos, avisos = [], []
+    for busca in buscas:
+        resultado = resultados.get(busca)
+        if resultado:
+            selos.append((resultado.padrao, "%d%s" % (len(resultado.materiais), "+" if resultado.cortada else ""), True))
+            if resultado.cortada:
+                avisos.append("%s: a lista parou no máximo de %d do SAP; refine a busca" % (
+                    resultado.padrao, busca_material.MAXIMO_DE_RESULTADOS))
+        else:
+            erro = str(erros.get(busca, ""))
+            selos.append((busca_material.padrao_de(busca), "0" if erro.startswith("nenhum material") else "erro", False))
+            if not erro.startswith("nenhum material"):
+                avisos.append("%s: %s" % (busca, erro))
+    final = lista_final(buscas, resultados)
+    linhas = [(True, [(material, "forte"), (texto, "normal"), (", ".join(nomes), "fraco")]) for nomes, material, texto in final]
+    resumo = [("%d %s" % (len(final), "part number" if len(final) == 1 else "part numbers"), True)]
+    sem = len([busca for busca in buscas if busca in erros])
+    if sem:
+        resumo.append(("%d %s" % (sem, "nome sem resultado" if sem == 1 else "nomes sem resultado"), False))
+    colunas = (("PART NUMBER", "<"), ("DESCRIÇÃO", "<"), ("BUSCA", "<"))
+    return Tabela(colunas, linhas, resumo, selos, avisos)
 
 
 def preencher_planilha(caminho, linhas, cabecalho, resultados):

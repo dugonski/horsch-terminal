@@ -34,7 +34,7 @@ class TestBuscar(unittest.TestCase):
         materiais = [linha.split("\t")[0] for linha in linhas]
         self.assertEqual(len(materiais), len(set(materiais)))
         self.assertEqual(linhas[0], "60126038\tCABO EXT. DT(2) 1000")  # ordem da lista
-        self.assertEqual(saida[0], "Lista final · %d part numbers" % len(materiais))
+        self.assertEqual(saida, ["Copiado para o Ctrl+V"])
         self.assertFalse(any("repetid" in str(linha) for linha in saida))
 
     def test_lista_cortada_no_maximo_do_sap(self):

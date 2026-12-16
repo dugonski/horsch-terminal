@@ -99,7 +99,7 @@ class TestEstoquePorPn(unittest.TestCase):
         with mock.patch("src.area_de_transferencia.copiar", side_effect=lambda texto: copiado.append(texto) or True):
             saida = estoque.concluir(["60126038", "60000000"], resultado)
         self.assertEqual(copiado[0].split("\n"), ["60126038\tCABO EXT. DT(2) 1000\t4", "60000000\t\t0"])
-        self.assertEqual(saida, ["Conteúdo copiado para o Ctrl+V"])
+        self.assertEqual(saida, ["Copiado para o Ctrl+V"])
         pasta = tempfile.mkdtemp()
         entrada = os.path.join(pasta, "pns.xlsx")
         planilha.criar(entrada, ("PN",), [("60126038",), ("60000000",)])
@@ -125,7 +125,8 @@ class TestListaDeNomes(unittest.TestCase):
         materiais = [linha.split("\t")[0] for linha in copiado[0].split("\n")]
         self.assertEqual(len(materiais), len(set(materiais)))
         self.assertEqual(materiais[0], "60126038")  # na ordem da lista: o primeiro nome vem antes
-        self.assertIn("Lista final · 5 materiais com estoque", saida)  # sem aviso de repetidos
+        self.assertEqual(len(materiais), 5)
+        self.assertEqual(saida, ["Copiado para o Ctrl+V"])  # sem aviso de repetidos
 
     def test_material_do_pn_nao_repete_na_lista_dos_nomes(self):
         pn = estoque.por_lote(simulacao.SessaoSimulada(), ["60126038"])
