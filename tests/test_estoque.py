@@ -147,3 +147,29 @@ class TestListaDeNomes(unittest.TestCase):
         materiais = [linha["B"] for numero, linha in sorted(linhas.items()) if numero > 1]
         self.assertEqual(len(materiais), len(set(materiais)))
         self.assertEqual(linhas[2]["A"], "*dt(2) 1000*, *cabo ext*")  # os dois nomes acharam
+
+
+class TestCampoMaterialLX02(unittest.TestCase):
+    def sessao_com(self, campo_que_existe):
+        class Sessao(SessaoGravando):
+            def existe(self, id_):
+                if "MATNR-LOW" in id_:
+                    return id_.endswith("/ctxt" + campo_que_existe)
+                return super().existe(id_)
+
+            def selecao_multipla(self, botao, valores):
+                self.botao_usado = botao
+                super().selecao_multipla(botao, valores)
+        return Sessao()
+
+    def test_usa_o_campo_que_existe_na_tela(self):
+        for campo, botao in (("MATNR-LOW", "btn%_MATNR_%"), ("S1_MATNR-LOW", "btn%_S1_MATNR_%")):
+            sessao = self.sessao_com(campo)
+            estoque.estoques_por_pn_lx02(sessao, ["60126038"])
+            self.assertIn(botao, sessao.botao_usado)
+            self.assertEqual(sessao.preenchidos["wnd[0]/usr/ctxt" + campo], "")
+
+    def test_sem_campo_de_material_cai_para_a_ls24(self):
+        with self.assertRaises(sap.ErroSap) as erro:
+            estoque.estoques_por_pn_lx02(self.sessao_com("NENHUM"), ["60126038"])
+        self.assertIn("MATNR-LOW", str(erro.exception))

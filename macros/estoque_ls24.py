@@ -46,9 +46,12 @@ DEPOSITO = "850"  # nº do depósito (sistema de depósito)
 # Campos fixados na tela inicial de cada transação: (id, valor).
 SELECAO_LS24 = (("wnd[0]/usr/ctxtRL01S-LGNUM", DEPOSITO), ("wnd[0]/usr/ctxtRL01S-WERKS", CENTRO))
 SELECAO_LX02 = (("wnd[0]/usr/ctxtS1_LGNUM", DEPOSITO), ("wnd[0]/usr/ctxtWERKS-LOW", CENTRO))
-# Material na LX02: seleção múltipla com os part numbers da lista.
-CAMPO_MATERIAL_LX02 = "wnd[0]/usr/ctxtS1_MATNR-LOW"
-SELECAO_MATERIAL_LX02 = "wnd[0]/usr/btn%_S1_MATNR_%_APP_%-VALU_PUSH"
+# Material na LX02: seleção múltipla com os part numbers da lista. O nome do campo
+# muda conforme a versão da tela; vale o primeiro que existir: (campo, botão).
+CAMPOS_MATERIAL_LX02 = (
+    ("wnd[0]/usr/ctxtMATNR-LOW", "wnd[0]/usr/btn%_MATNR_%_APP_%-VALU_PUSH"),
+    ("wnd[0]/usr/ctxtS1_MATNR-LOW", "wnd[0]/usr/btn%_S1_MATNR_%_APP_%-VALU_PUSH"),
+)
 # Posição de depósito: fica vazia, para a consulta pegar todas as posições.
 POSICAO_LX02 = "wnd[0]/usr/ctxtS1_LGPLA-LOW"
 SEPARADOR_DECIMAL = ","  # quantidades no formato do SAP em português (4,000 = quatro)
@@ -228,8 +231,9 @@ def estoques_lx02(sap, padrao):
     """[Item] dos materiais cujo texto breve casa com o padrão, com o estoque
     disponível somado das posições de depósito (menos as ignoradas)."""
     _abrir_lx02(sap)
-    if sap.existe(CAMPO_MATERIAL_LX02):
-        sap.texto(CAMPO_MATERIAL_LX02, "")
+    campo = _campo_material_lx02(sap)
+    if campo:
+        sap.texto(campo[0], "")
     sap.clicar("wnd[0]/tbar[1]/btn[8]")  # Executar
     if sap.grade() is None:
         _, texto = sap.status()
@@ -255,8 +259,12 @@ def estoques_lx02(sap, padrao):
 def estoques_por_pn_lx02(sap, pns):
     """{chave do material: Item} só dos part numbers com estoque disponível."""
     _abrir_lx02(sap)
-    sap.texto(CAMPO_MATERIAL_LX02, "")
-    sap.selecao_multipla(SELECAO_MATERIAL_LX02, pns)
+    campo = _campo_material_lx02(sap)
+    if not campo:
+        raise ErroSap("o campo Material não apareceu na tela da LX02 (procurei %s)" % ", ".join(
+            nome.rsplit("/", 1)[-1][4:] for nome, _ in CAMPOS_MATERIAL_LX02))
+    sap.texto(campo[0], "")
+    sap.selecao_multipla(campo[1], pns)
     sap.clicar("wnd[0]/tbar[1]/btn[8]")  # Executar
     grade = sap.grade()
     if grade is None:
@@ -266,6 +274,11 @@ def estoques_por_pn_lx02(sap, pns):
             return {}
         raise ErroSap(texto or "a LX02 não mostrou a lista de estoque")
     return _somar_lx02(grade)
+
+
+def _campo_material_lx02(sap):
+    """(campo, botão da seleção múltipla) do Material na tela inicial da LX02, ou None."""
+    return next((campo for campo in CAMPOS_MATERIAL_LX02 if sap.existe(campo[0])), None)
 
 
 def _abrir_lx02(sap):
