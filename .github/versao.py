@@ -12,6 +12,10 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.atualizador import mais_nova, versao_do_codigo  # noqa: E402
 
+# No runner Windows a saída é cp1252: sem isto, acentos e setas derrubam o script.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
 
 def versao_atual():
     with open("main.py", encoding="utf-8") as arquivo:
@@ -38,7 +42,7 @@ def main():
         if not mais_nova(atual, anterior):
             falhar("a versão precisa subir antes de entrar na %s: está %s, e a %s já tem %s. "
                    "Mude VERSAO no main.py (ex.: chore: versao x.y.z)." % (alvo, atual, alvo, anterior))
-        print("versão %s → %s: ok" % (anterior, atual))
+        print("versão %s -> %s: ok" % (anterior, atual))
     elif modo == "tag":
         if alvo.lstrip("v") != atual:
             falhar("a tag %s não bate com VERSAO = \"%s\" no main.py" % (alvo, atual))
