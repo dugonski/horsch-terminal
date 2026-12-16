@@ -7,6 +7,7 @@ no Excel ou no Google Sheets. Preços em outra moeda (EUR, USD...) são converti
 para reais pela cotação PTAX de venda mais recente do Banco Central.
 """
 import unicodedata
+from decimal import ROUND_HALF_UP, Decimal
 
 from src import cambio, sap as _sap
 from src.formatos import data_iso, decimal, numero
@@ -254,7 +255,7 @@ def preencher_planilha(caminho, linhas, cabecalho, resultados):
                 valores[linha] = {colunas["descricao"]: resultado.texto}
         elif resultado:
             valores[linha] = {colunas["descricao"]: resultado.texto,
-                              colunas["preco"]: round(resultado.unitario, 6),
+                              colunas["preco"]: resultado.unitario_arredondado,
                               colunas["moeda"]: resultado.moeda}
     preenchidas = len([linha for linha in valores if linha != 1 or 1 not in estilos])
     if not preenchidas:
@@ -317,8 +318,19 @@ class Preco:
     def unitario(self):
         return self.preco / self.por * (self.cotacao.valor if self.cotacao else 1)
 
+    @property
+    def unitario_arredondado(self):
+        """Preço unitário com 2 casas, arredondado como dinheiro (0,125 vira 0,13, não
+        como o float do Python). Preço que arredondaria para 0,00 sai como 0,01: a
+        peça tem preço e não pode parecer de graça. É o mesmo valor na tela, no
+        Ctrl+V e na planilha."""
+        valor = float(Decimal(repr(self.unitario)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+        return valor if valor > 0 else 0.01
+
     def unitario_texto(self):
-        return decimal(self.unitario, maximo=4)
+        """Sempre 2 casas (207,66 · 37,60): com 3 casas, uma planilha em inglês leria
+        a vírgula como milhar (360,716 viraria 360716)."""
+        return decimal(self.unitario_arredondado, minimo=2, maximo=2)
 
     # Larguras máximas das colunas na tela (o texto breve do SAP tem até 40 caracteres).
     # Consultando um part number por vez, cada linha sai antes das outras e usa estas.

@@ -113,8 +113,12 @@ a lista direto da tela do SAP, sem exportar planilha.
   acesso ao site do Banco Central, o part number falha em vez de sair em outra moeda.
 - **Centro 8500**: preenchido na seleção da ME2M e conferido pela coluna Cen.
 - **Ignorados**: itens com preço zero e linhas de subtotal.
-- **Formato**: vírgula decimal e sem separador de milhar, como o Excel e o Sheets
-  em português leem.
+- **Formato**: sempre 2 casas, arredondado como dinheiro (127,8875 vira 127,89;
+  0,1234 vira 0,12). Preço que daria 0,00 (como 0,001) sai como 0,01. Sempre com
+  vírgula decimal e sem separador de milhar, como o Excel e o Sheets em português
+  leem. No Google Sheets, a planilha precisa estar com a localidade
+  **Brasil** (Arquivo > Configurações > Localidade); em Estados Unidos, a vírgula
+  vira texto e as contas não funcionam.
 
 ### Com o Excel ou o Google Sheets (copiar e colar)
 
