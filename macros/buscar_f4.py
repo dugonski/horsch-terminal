@@ -17,6 +17,7 @@ from src.tela import FRACO
 COMANDO = "buscar"
 TITULO = "Busca de materiais"
 DESCRICAO = "Part numbers e descrições pelo texto breve (ex.: *dt(2)*), sem estoque"
+RESUMO = "Part numbers e descrições pelo texto breve"  # texto curto do menu de comandos
 ROTULO = "nomes"
 ROTULO_SINGULAR = "nome"
 TEXTO_LIVRE = True  # a busca vai inteira, mesmo com espaços

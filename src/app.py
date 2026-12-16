@@ -9,12 +9,21 @@ import time
 
 from . import atalho, atualizador, cofre, credenciais, historico, logo, planilha, preferencias, registro, sap
 from .execucao import Execucao
-from .tela import BOM, DESTAQUE, FRACO, RUIM, SELO, TITULO, Teclado, Tela
+from .tela import APAGADO, BOM, DESTAQUE, FRACO, FUNDO_DA_SELECAO, RUIM, SELO, TITULO, Teclado, Tela
 
 
 class Comando:
-    def __init__(self, nome, descricao, macro=None):
+    def __init__(self, nome, descricao, macro=None, resumo=None):
         self.nome, self.descricao, self.macro = nome, descricao, macro
+        self.resumo = resumo or descricao  # texto curto do menu; o /ajuda mostra a descrição inteira
+
+    @property
+    def grupo(self):
+        """Grupo no menu: macros mexem no SAP; o resto é do próprio app."""
+        return "SAP" if self.macro else "APP"
+
+
+GRUPOS = ("SAP", "APP")  # ordem dos grupos no menu
 
 
 # Macros substituídas por outras. O /atualizar nunca apaga arquivos, então elas podem
@@ -42,15 +51,21 @@ class App(Execucao):
         self.bits = struct.calcsize("P") * 8  # só para o /diagnostico
         self.versao_numero, self.raiz = versao, raiz
         self.tela = Tela(icone=atalho.caminho_do_icone(raiz))
-        self.comandos = [Comando(m.COMANDO, m.DESCRICAO, m) for m in carregar_macros(os.path.join(raiz, "macros"))]
+        self.comandos = [Comando(m.COMANDO, m.DESCRICAO, m, getattr(m, "RESUMO", None))
+                         for m in carregar_macros(os.path.join(raiz, "macros"))]
         self.comandos += [
-            Comando("login", "Abre o SAP e faz login (--senha guarda a senha no Windows · --esquecer apaga)"),
-            Comando("atalho", "Cria o atalho com o ícone da HORSCH na Área de Trabalho e no Menu Iniciar"),
-            Comando("customizar", "Muda o estilo da logo: /customizar fill ou /customizar hollow"),
-            Comando("atualizar", "Instala a versão mais nova (--dev: versão em teste · --main: volta à publicada)"),
-            Comando("ajuda", "Mostra os comandos disponíveis"),
-            Comando("log", "Abre o registro do app (para mandar quando algo der errado)"),
-            Comando("diagnostico", "Testa a conexão com o SAP passo a passo"),
+            Comando("login", "Abre o SAP e faz login (--senha guarda a senha no Windows · --esquecer apaga)",
+                    resumo="Entra no SAP (--senha guarda a senha · --esquecer apaga)"),
+            Comando("atalho", "Cria o atalho com o ícone da HORSCH na Área de Trabalho e no Menu Iniciar",
+                    resumo="Atalho com ícone na Área de Trabalho"),
+            Comando("customizar", "Muda o estilo da logo: /customizar fill ou /customizar hollow",
+                    resumo="Estilo da logo (fill ou hollow)"),
+            Comando("atualizar", "Instala a versão mais nova (--dev: versão em teste · --main: volta à publicada)",
+                    resumo="Instala a versão mais nova"),
+            Comando("ajuda", "Mostra os comandos disponíveis", resumo="Lista os comandos com a descrição completa"),
+            Comando("log", "Abre o registro do app (para mandar quando algo der errado)",
+                    resumo="Abre o registro do app"),
+            Comando("diagnostico", "Testa a conexão com o SAP passo a passo", resumo="Testa a conexão com o SAP"),
             Comando("limpar", "Limpa a tela"),
             Comando("sair", "Fecha o app"),
         ]
@@ -212,7 +227,9 @@ class App(Execucao):
             return []
         prefixo = self.texto[1:].lower()
         # O nome digitado por inteiro vem primeiro: "/log" + Enter roda o /log, não o /login.
-        return sorted((c for c in self.comandos if c.nome.startswith(prefixo)), key=lambda c: c.nome != prefixo)
+        # Depois, na ordem dos grupos do menu (SAP, depois APP), para as setas seguirem a tela.
+        return sorted((c for c in self.comandos if c.nome.startswith(prefixo)),
+                      key=lambda c: (c.nome != prefixo, GRUPOS.index(c.grupo)))
 
     def tecla_no_comando(self, tecla):
         sugestoes = self.sugestoes()
@@ -580,14 +597,31 @@ class App(Execucao):
                 if self.nova_versao:
                     dica = self.dica_com_selo(dica)
                 linhas.append(dica)
-        for indice, comando in enumerate(sugestoes):
-            nome = "  /" + comando.nome.ljust(self.coluna) + "  "
-            if indice == min(self.escolhida, len(sugestoes) - 1):
-                linhas.append([(nome, DESTAQUE), comando.descricao])
-            else:
-                linhas.append([(nome + comando.descricao, FRACO)])
+        if sugestoes:
+            linhas += self.menu_de_comandos(sugestoes)
 
         self.tela.desenhar(linhas, (linha_da_entrada, 4 + self.cursor - inicio))
+
+    def menu_de_comandos(self, sugestoes):
+        """Comandos agrupados (SAP, APP), com uma barra no escolhido e os atalhos embaixo."""
+        linhas, grupo = [], None
+        escolhida = min(self.escolhida, len(sugestoes) - 1)
+        for indice, comando in enumerate(sugestoes):
+            if comando.grupo != grupo:
+                grupo = comando.grupo
+                linhas.append([("  " + grupo, APAGADO)])
+            nome = ("/" + comando.nome).ljust(self.coluna + 1)
+            if indice == escolhida:
+                linha = [("  ▌ ", DESTAQUE + ";" + FUNDO_DA_SELECAO), (nome, BOM + ";" + FUNDO_DA_SELECAO),
+                         ("   " + comando.resumo, FUNDO_DA_SELECAO)]
+                usado = sum(len(texto) for texto, _ in linha)
+                linha.append((" " * max(0, self.tela.largura - usado), FUNDO_DA_SELECAO))  # barra até a borda
+            else:
+                linha = [("    " + nome, None), ("   " + comando.resumo, FRACO)]
+            linhas.append(linha)
+        linhas.append([])
+        linhas.append([("  ↑↓ escolhe · Tab completa · Enter executa · Esc fecha", APAGADO)])
+        return linhas
 
     def dica_com_selo(self, dica):
         """Versão nova: selo vermelho alinhado à direita da dica, com o /atualizar ao

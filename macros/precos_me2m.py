@@ -17,6 +17,7 @@ from src.tela import FRACO, RUIM
 COMANDO = "precos"
 TITULO = "Preços ME2M"
 DESCRICAO = "Preço em reais do pedido de compra mais recente de cada part number (ME2M, centro 8500)"
+RESUMO = "Preço do último pedido de compra (ME2M)"  # texto curto do menu de comandos
 ROTULO = "part numbers"
 ROTULO_SINGULAR = "part number"
 LINHAS = True  # uma linha colada = um item, para os preços voltarem alinhados

@@ -54,8 +54,9 @@ Acessibilidade e Scripting > Scripting.
 ## Como usar
 
 1. Abra o SAP e faça login (ou use [`/login`](#login-automático-login)).
-2. No terminal, digite `/` para ver os comandos. As setas escolhem, Tab completa e
-   Enter executa.
+2. No terminal, digite `/` para abrir o menu de comandos, separado em **SAP** (as
+   macros) e **APP** (o próprio app). As setas escolhem, Tab completa, Enter executa
+   e Esc fecha. O `/ajuda` mostra a descrição completa de cada comando.
 3. Nas macros que recebem uma lista, cole os itens (um por linha, ou separados por
    espaço, vírgula ou ponto e vírgula), tecle Enter e depois Enter de novo com a
    linha vazia. Também dá para passar a lista junto do comando: `/pdfs 60103019 60217124`.
@@ -384,7 +385,8 @@ O GitHub Actions roda os testes em todo PR, no Windows e no Python 3.8, e confer
 ### Criar uma macro
 
 Cada arquivo `.py` em `macros` é uma macro e vira um comando sozinho. Copie
-`macros/pdfs_mm03.py`, troque `COMANDO`, `TITULO` e `DESCRICAO` e escreva os passos
+`macros/pdfs_mm03.py`, troque `COMANDO`, `TITULO`, `DESCRICAO` e `RESUMO` (o texto
+curto do menu de comandos; sem ele, o menu usa a `DESCRICAO`) e escreva os passos
 em `por_item(sap, item)`. Os passos gravados pelo SAP em VBA viram:
 
 | VBA                                         | Aqui |

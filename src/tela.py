@@ -14,6 +14,8 @@ FRACO = "38;2;140;140;140"         # cinza
 BOM = "1;38;2;255;255;255"         # branco forte
 RUIM = DESTAQUE
 TITULO = "1;38;2;255;255;255"
+APAGADO = "38;2;95;95;95"         # cinza escuro: títulos de grupo e atalhos do menu
+FUNDO_DA_SELECAO = "48;2;58;20;26"  # vermelho bem escuro: item escolhido no menu
 SELO = "1;38;2;255;255;255;48;2;" + VERMELHO_HORSCH  # branco forte sobre o vermelho da logo
 
 

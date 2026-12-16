@@ -129,3 +129,40 @@ class TestPrecosNoApp(ComApp):
         linhas = self.copiado.call_args[0][0].split("\n")
         self.assertEqual(linhas[1], "60149998\tRELÉ 12V 25A NA DT(2) C/ DIODO")
         self.assertEqual(len(linhas[0].split("\t")), 3)
+
+
+class TestMenuDeComandos(ComApp):
+    def menu(self):
+        self.saida.truncate(0)
+        self.app.desenhar_entrada()
+        return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", self.saida.getvalue())
+
+    def test_grupos_sap_e_app_na_ordem_das_setas(self):
+        self.digitar("/")
+        tela = self.menu()
+        self.assertLess(tela.index("SAP"), tela.index("/pdfs"))
+        self.assertLess(tela.index("/precos"), tela.index("APP"))
+        self.assertLess(tela.index("APP"), tela.index("/login"))
+        nomes = [c.nome for c in self.app.sugestoes()]
+        self.assertEqual(nomes.index("precos") < nomes.index("login"), True)  # setas seguem a tela
+        self.assertIn("↑↓ escolhe · Tab completa · Enter executa · Esc fecha", tela)
+
+    def test_menu_mostra_o_resumo_e_a_ajuda_a_descricao_completa(self):
+        self.digitar("/pre")
+        self.assertIn("Preço do último pedido de compra (ME2M)", self.menu())
+        self.app.executar_comando("/ajuda")
+        self.assertIn("Preço em reais do pedido de compra mais recente", self.saida.getvalue())
+
+    def test_escolhido_tem_a_barra(self):
+        self.digitar("/l")
+        self.app.tecla_no_comando("baixo")
+        self.saida.truncate(0)
+        self.app.desenhar_entrada()
+        escolhida = self.app.sugestoes()[1].nome
+        linha = next(l for l in self.saida.getvalue().split("\n") if "/" + escolhida + " " in l)
+        self.assertIn("48;2;58;20;26", linha)  # fundo da seleção
+        self.assertIn("▌", linha)
+
+    def test_nome_exato_continua_primeiro(self):
+        self.digitar("/log")
+        self.assertEqual(self.app.sugestoes()[0].nome, "log")

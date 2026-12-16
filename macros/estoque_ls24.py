@@ -31,6 +31,7 @@ from src.tela import BOM, FRACO, RUIM
 COMANDO = "estoque"
 TITULO = "Estoque"
 DESCRICAO = "Estoque disponível por part number ou pelo texto breve (ex.: *dt(2)*)"
+RESUMO = "Estoque por part number ou texto breve (LX02/LS24)"  # texto curto do menu de comandos
 ROTULO = "itens"
 ROTULO_SINGULAR = "item"
 TEXTO_LIVRE = True  # a busca vai inteira, mesmo com espaços

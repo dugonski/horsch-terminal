@@ -3,6 +3,7 @@
 COMANDO = "pdfs"
 TITULO = "PDFs MM03"
 DESCRICAO = "Abre no navegador o PDF de cada part number (MM03)"
+RESUMO = "PDF de cada part number (MM03)"  # texto curto do menu de comandos
 ROTULO = "part numbers"
 ROTULO_SINGULAR = "part number"
 SUCESSO = "PDF aberto"
