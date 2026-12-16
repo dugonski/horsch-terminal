@@ -323,6 +323,12 @@ class Preco:
         for preco in precos:
             preco.largura_do_texto, preco.largura_do_preco = texto, valor
 
+    def original_texto(self):
+        """O preço como está no SAP, só dividido pela unidade de preço, na moeda do
+        pedido e sem arredondar: 5500,18 EUR por 100 vira "55,0018 EUR"."""
+        moeda = self.cotacao.moeda if self.cotacao else self.moeda
+        return "%s %s" % (decimal(self.preco / self.por, minimo=2, maximo=6), moeda)
+
     @property
     def unitario(self):
         return self.preco / self.por * (self.cotacao.valor if self.cotacao else 1) * self.fator
@@ -400,35 +406,35 @@ def tabela(itens, resultados, erros):
         resultado = resultados.get(pn)
         if isinstance(resultado, Preco):
             contagem["ok"] += 1
-            linhas.append((True, [(pn, "forte"), (resultado.texto, "normal"), ("R$ " + resultado.unitario_texto(), "forte"),
+            linhas.append((True, [(pn, "forte"), (resultado.texto, "normal"), (resultado.original_texto(), "fraco"),
+                                  ("R$ " + resultado.unitario_texto(), "forte"),
                                   (".".join(reversed(resultado.data.split("-"))), "fraco")]))
         elif isinstance(resultado, SemPedido):
             contagem["sem"] += 1
-            linhas.append((False, [(pn, "forte"), (resultado.texto, "normal"), ("sem pedido", "ruim"), ("-", "fraco")]))
+            linhas.append((False, [(pn, "forte"), (resultado.texto, "normal"), ("", "fraco"), ("sem pedido", "ruim"), ("-", "fraco")]))
         else:
             contagem["erro"] += 1
-            linhas.append((False, [(pn, "forte"), (str(erros.get(pn, "sem resultado")), "ruim"), ("", "fraco"), ("", "fraco")]))
+            linhas.append((False, [(pn, "forte"), (str(erros.get(pn, "sem resultado")), "ruim"), ("", "fraco"), ("", "fraco"), ("", "fraco")]))
     resumo = [("%d %s" % (contagem["ok"], "encontrado" if contagem["ok"] == 1 else "encontrados"), True)]
     if contagem["sem"]:
         resumo.append(("%d sem pedido" % contagem["sem"], False))
     if contagem["erro"]:
         resumo.append(("%d com erro" % contagem["erro"], False))
-    colunas = (("PART NUMBER", "<"), ("DESCRIÇÃO", "<"), ("PREÇO UN.", ">"), ("ÚLT. PEDIDO", "<"))
+    colunas = (("PART NUMBER", "<"), ("DESCRIÇÃO", "<"), ("PREÇO ORIGINAL", ">"), ("PREÇO UN.", ">"), ("ÚLT. PEDIDO", "<"))
     return Tabela(colunas, linhas, resumo, avisos=_avisos_de_conversao(resultados.values()))
 
 
 def _avisos_de_conversao(resultados):
     """Uma linha por moeda convertida, para quem ler a tabela saber de onde veio o preço:
-    "EUR: PTAX de 27.11.2026 (6,2345) × 1,3"."""
+    "Valor EUR: 6,2345   ·   Taxa importação: 1,3"."""
     cotacoes = {}
     for resultado in resultados:
         if isinstance(resultado, Preco) and resultado.cotacao:
             cotacoes[resultado.cotacao.moeda] = (resultado.cotacao, resultado.fator)
     avisos = []
     for moeda, (cotacao, fator) in sorted(cotacoes.items()):
-        aviso = "%s convertido pela PTAX de %s (%s)" % (
-            moeda, ".".join(reversed(cotacao.data.split("-"))), decimal(cotacao.valor, minimo=4, maximo=4))
+        aviso = "Valor %s: %s" % (moeda, decimal(cotacao.valor, minimo=4, maximo=4))
         if fator != 1:
-            aviso += " × %s, a taxa da empresa" % decimal(fator, minimo=1, maximo=4)
+            aviso += "   ·   Taxa importação: %s" % decimal(fator, minimo=1, maximo=4)
         avisos.append(aviso)
     return avisos

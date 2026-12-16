@@ -29,6 +29,14 @@ class TestTabela(unittest.TestCase):
         self.assertTrue(texto(segunda).endswith("x" * 39 + "…"))
         self.assertFalse(texto(primeira).endswith(" "))  # sem espaços no fim
 
+    def test_tela_estreita_encolhe_a_descricao(self):
+        tabela_larga = self.exemplo()
+        cabecalho, primeira, segunda = (texto(linha) for linha in tabela.desenhar(tabela_larga, 60))
+        self.assertLessEqual(len(cabecalho), 60)
+        self.assertIn("DESCRIÇÃO", cabecalho)  # a última coluna continua na tela
+        self.assertTrue(segunda.endswith("…"))
+        self.assertLessEqual(len(segunda), 60)
+
     def test_selos_quebram_na_largura_da_tela(self):
         selos = [("*cabo ext %d*" % numero, "4", numero % 2 == 0) for numero in range(6)]
         linhas = tabela.desenhar(tabela.Tabela([("A", "<")], selos=selos), 50)

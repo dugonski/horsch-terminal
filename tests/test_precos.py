@@ -52,9 +52,14 @@ class TestPrecos(unittest.TestCase):
         self.assertEqual(dolar.unitario_texto(), "54,00")  # sem taxa para o dólar
         real = precos.Preco(10.0, 1, "BRL", "4500000003", "2026-12-01")
         self.assertEqual(real.unitario_texto(), "10,00")
-        avisos = precos.tabela(["a", "b"], {"a": preco, "b": dolar}, {}).avisos
-        self.assertEqual(avisos, ["EUR convertido pela PTAX de 27.11.2026 (6,2000) × 1,3, a taxa da empresa",
-                                  "USD convertido pela PTAX de 27.11.2026 (5,4000)"])
+        tabela = precos.tabela(["a", "b", "c"], {"a": preco, "b": dolar, "c": real}, {})
+        self.assertEqual(tabela.avisos, ["Valor EUR: 6,2000   ·   Taxa importação: 1,3", "Valor USD: 5,4000"])
+        self.assertEqual([linha[1][2][0] for linha in tabela.linhas], ["10,00 EUR", "10,00 USD", "10,00 BRL"])
+
+    def test_preco_original_exato_depois_da_unidade(self):
+        preco = precos.Preco(5500.18, 100, "EUR", "4500000001", "2026-12-01")
+        preco.converter(cambio.Cotacao("EUR", 6.20, "2026-11-27"))
+        self.assertEqual(preco.original_texto(), "55,0018 EUR")  # sem arredondar, na moeda do pedido
 
     def test_sem_cotacao_o_item_falha(self):
         with mock.patch.object(cambio, "cotacao", side_effect=cambio.ErroCambio("sem rede")):

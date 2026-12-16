@@ -24,6 +24,7 @@ COPIADO = "Copiado para o Ctrl+V"
 CORES = {"forte": BOM, "normal": NORMAL, "fraco": FRACO, "ruim": RUIM}
 
 LARGURA_MAXIMA = 40  # coluna de texto mais larga que isso é cortada com "…"
+MINIMO_ENCOLHIDO = 16  # a descrição não encolhe menos que isso numa tela estreita
 ESPACO = "   "       # entre colunas
 MARGEM = "  "        # antes da barra
 BARRA = "▌  "
@@ -59,6 +60,8 @@ def desenhar(tabela, largura_da_tela):
     larguras = [max([len(titulo)] + [len(linha[indice][0]) for linha in celulas if indice < len(linha)])
                 for indice, (titulo, _) in enumerate(tabela.colunas)]
 
+    _caber_na_tela(tabela.colunas, celulas, larguras, largura_da_tela)
+
     def alinhar(texto, indice):
         return texto.rjust(larguras[indice]) if tabela.colunas[indice][1] == ">" else texto.ljust(larguras[indice])
 
@@ -72,6 +75,20 @@ def desenhar(tabela, largura_da_tela):
             trechos.append(((ESPACO if indice else "") + texto, CORES.get(cor, cor)))
         saida.append(trechos)
     return saida
+
+
+def _caber_na_tela(colunas, celulas, larguras, largura_da_tela):
+    """Se a tabela passar da largura da tela, a coluna de texto mais larga (a
+    descrição) encolhe, cortada com "…", em vez de as últimas colunas sumirem."""
+    total = len(MARGEM + BARRA) + sum(larguras) + len(ESPACO) * (len(larguras) - 1) + len(MARGEM)
+    textos = [indice for indice, (_, lado) in enumerate(colunas) if lado == "<" and indice > 0]
+    if total <= largura_da_tela or not textos:
+        return
+    indice = max(textos, key=lambda i: larguras[i])
+    larguras[indice] = max(len(colunas[indice][0]), MINIMO_ENCOLHIDO, larguras[indice] - (total - largura_da_tela))
+    for linha in celulas:
+        if indice < len(linha):
+            linha[indice] = (_cortar(linha[indice][0], larguras[indice]), linha[indice][1])
 
 
 def _selos(selos, largura_da_tela):

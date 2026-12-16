@@ -124,8 +124,9 @@ class TestPrecosNoApp(ComApp):
         self.app.executar_se_nao_for_colagem(TecladoFalso())
         self.app.tecla_na_lista("enter", 1.0)
         saida = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", self.saida.getvalue())  # sem as cores
-        self.assertRegex(saida, r"PART NUMBER +DESCRIÇÃO +PREÇO UN\. +ÚLT\. PEDIDO")  # o cabeçalho
-        self.assertRegex(saida, r"▌  60149998 +RELÉ 12V 25A NA DT\(2\) C/ DIODO +sem pedido +-")
+        self.assertRegex(saida, r"PART NUMBER +DESCRIÇÃO +PREÇO ORIGINAL +PREÇO UN\. +ÚLT\. PEDIDO")  # tela de 80: a descrição encolhe
+        self.assertRegex(saida, r"▌  60126038 +Chicote PWR Rel… +55,0018 EUR +R\$ 443,31 +16\.11\.2026")
+        self.assertRegex(saida, r"▌  60149998 +RELÉ 12V 25A NA… +sem pedido +-")
         self.assertIn("▌ 2 encontrados   ▌ 1 sem pedido", saida)
         self.assertIn("Copiado para o Ctrl+V", saida)
         self.assertNotIn("Falharam", saida)

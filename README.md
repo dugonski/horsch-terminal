@@ -62,10 +62,11 @@ Acessibilidade e Scripting > Scripting.
    linha vazia. Também dá para passar a lista junto do comando: `/pdfs 60103019 60217124`.
 4. No fim, o resultado aparece numa tabela: cada linha tem uma barra **verde** (deu
    certo) ou **vermelha** (falhou ou não achou), e a última linha resume a consulta,
-   o tempo e se o resultado foi copiado para o Ctrl+V:
+   o tempo e se o resultado foi copiado para o Ctrl+V. Numa janela estreita, a coluna de
+   descrição encolhe (cortada com "…") para as outras continuarem na tela:
 
         PART NUMBER   DESCRIÇÃO              PREÇO UN.   ÚLT. PEDIDO
-     ▌  60126038      Chicote PWR Relé 038   R$ 341,01   16.11.2026
+     ▌  60126038      Chicote PWR Relé 038   R$ 443,31   16.11.2026
      ▌  60149998      RELÉ 12V 25A NA DT…   sem pedido   -
 
      ▌ 1 encontrado   ▌ 1 sem pedido   ·   4,1 s   ·   Copiado para o Ctrl+V
@@ -124,7 +125,10 @@ a lista direto da tela do SAP, sem exportar planilha.
 - **Taxa do euro**: depois da PTAX, o preço em **EUR** é multiplicado por **1,3**, a taxa
   da empresa (10,00 EUR com a PTAX a 6,20 vira R$ 80,60). Outras moedas usam só a PTAX.
   A taxa fica em `FATORES`, no começo de `macros/precos_me2m.py`. Acima da tabela, o
-  app mostra a PTAX usada e a taxa: `EUR convertido pela PTAX de 27.11.2026 (6,2345) × 1,3`.
+  app mostra a PTAX usada e a taxa: `Valor EUR: 6,2345 · Taxa importação: 1,3`.
+- **Preço original**: a tabela também mostra o preço exato do SAP, na moeda do pedido,
+  só dividido pela unidade de preço e sem arredondar (5500,18 EUR por 100 vira
+  55,0018 EUR). Ele aparece só na tela; o Ctrl+V e a planilha levam o preço em reais.
 - **Centro 8500**: preenchido na seleção da ME2M e conferido pela coluna Cen.
 - **Ignorados**: itens com preço zero e linhas de subtotal.
 - **Formato**: sempre 2 casas, arredondado como dinheiro (127,8875 vira 127,89;
