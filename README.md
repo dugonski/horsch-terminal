@@ -189,7 +189,7 @@ lista vão **numa consulta só da LX02**, pela seleção múltipla de material:
      Posições **PERDA** não contam. Se a LX02 falhar, o app avisa e usa a LS24.
 3. Com uma **lista de nomes**, consulta um nome de cada vez e junta tudo numa
    **lista final**, sem repetidos: o material achado por dois nomes (ou por um nome e
-   pelo part number) entra uma vez só, e a tela diz quantos repetidos saíram.
+   pelo part number) entra uma vez só.
 4. Mostra só os materiais com estoque, com o método usado e o tempo de cada busca, e
    copia a lista final para o Ctrl+V (material, texto breve e quantidade).
 

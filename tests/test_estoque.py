@@ -125,7 +125,7 @@ class TestListaDeNomes(unittest.TestCase):
         materiais = [linha.split("\t")[0] for linha in copiado[0].split("\n")]
         self.assertEqual(len(materiais), len(set(materiais)))
         self.assertEqual(materiais[0], "60126038")  # na ordem da lista: o primeiro nome vem antes
-        self.assertIn("Lista final · 5 materiais com estoque · 1 repetido removido", saida)
+        self.assertIn("Lista final · 5 materiais com estoque", saida)  # sem aviso de repetidos
 
     def test_material_do_pn_nao_repete_na_lista_dos_nomes(self):
         pn = estoque.por_lote(simulacao.SessaoSimulada(), ["60126038"])

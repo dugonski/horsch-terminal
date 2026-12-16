@@ -417,9 +417,9 @@ class EstoquePn:
 def _lista_final(buscas, resultados):
     """Junta o resultado de todas as buscas numa lista só, na ordem da lista colada,
     sem repetir material (o mesmo material achado por dois nomes, ou por nome e part
-    number, entra uma vez). Devolve (linhas, avisos, repetidos); cada linha é
+    number, entra uma vez). Devolve (linhas, avisos); cada linha é
     (buscas que acharam o material, Item ou None, part number ou "")."""
-    final, por_chave, avisos, repetidos = [], {}, [], 0
+    final, por_chave, avisos = [], {}, []
     for busca in dict.fromkeys(buscas):
         resultado = resultados.get(busca)
         if not resultado:
@@ -434,14 +434,13 @@ def _lista_final(buscas, resultados):
         for item, pn in entradas:
             chave = _chave(pn or item.material)
             if chave in por_chave:
-                repetidos += 1
                 if resultado.padrao not in por_chave[chave][0]:
                     por_chave[chave][0].append(resultado.padrao)
                 continue
             linha = ([resultado.padrao], item, pn)
             por_chave[chave] = linha
             final.append(linha)
-    return final, avisos, repetidos
+    return final, avisos
 
 
 def concluir(linhas, resultados):
@@ -449,7 +448,7 @@ def concluir(linhas, resultados):
     erro), sem repetidos, e cópia para o Ctrl+V: material, texto breve e quantidade."""
     from src import area_de_transferencia
 
-    final, avisos, repetidos = _lista_final(linhas, resultados)
+    final, avisos = _lista_final(linhas, resultados)
     saida = [[("    " + aviso, FRACO)] for aviso in avisos]
     copia = []
     for _, item, pn in final:
@@ -462,8 +461,6 @@ def concluir(linhas, resultados):
     if itens:
         com_estoque = len([item for item in itens if not item.erro])
         resumo = "Lista final · %d %s com estoque" % (com_estoque, "material" if com_estoque == 1 else "materiais")
-        if repetidos:
-            resumo += " · %d %s" % (repetidos, "repetido removido" if repetidos == 1 else "repetidos removidos")
         saida.append(resumo)  # texto puro: o app mostra em destaque
         largura_material = max(len(item.material) for item in itens)
         largura_texto = min(40, max(len(item.texto) for item in itens))
