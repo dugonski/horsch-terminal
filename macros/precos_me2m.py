@@ -4,7 +4,8 @@ A lista da ME2M é lida na tela do SAP, sem exportar para planilha. Os preços s
 divididos pela unidade de preço (preço por 100 vira preço por 1) e, no fim, vão
 para a área de transferência na mesma ordem da lista colada, para colar de volta
 no Excel ou no Google Sheets. Preços em outra moeda (EUR, USD...) são convertidos
-para reais pela cotação PTAX de venda mais recente do Banco Central.
+para reais pela cotação PTAX de venda mais recente do Banco Central; os em euro
+ainda são multiplicados pela taxa da empresa (FATORES).
 """
 import unicodedata
 from decimal import ROUND_HALF_UP, Decimal
@@ -25,6 +26,9 @@ LINHAS = True  # uma linha colada = um item, para os preços voltarem alinhados
 CONTEXTO = "centro 8500"  # aparece no título, ao lado da quantidade
 
 CENTRO = "8500"
+# Depois da conversão pela PTAX, o preço nessas moedas é multiplicado pela taxa da
+# empresa: 10,00 EUR com a PTAX a 6,20 vira 10,00 × 6,20 × 1,3 = R$ 80,60.
+FATORES = {"EUR": 1.3}
 CAMPO_MATERIAL = "wnd[0]/usr/ctxtEM_MATNR-LOW"
 CAMPO_CENTRO = "wnd[0]/usr/ctxtEM_WERKS-LOW"
 SELECAO_MULTIPLA = "wnd[0]/usr/btn%_EM_MATNR_%_APP_%-VALU_PUSH"
@@ -301,9 +305,11 @@ class Preco:
         self.texto = " ".join(texto.split())  # sem tabs ou quebras, para não desalinhar a colagem
         self.largura_do_texto, self.largura_do_preco = self.LARGURA_DO_TEXTO, self.LARGURA_DO_PRECO
         self.cotacao = None  # cambio.Cotacao, quando o pedido foi em outra moeda
+        self.fator = 1  # taxa da empresa para a moeda do pedido (FATORES)
 
     def converter(self, cotacao):
-        """Passa o preço para reais."""
+        """Passa o preço para reais, já com a taxa da empresa da moeda do pedido."""
+        self.fator = FATORES.get(cotacao.moeda.upper(), 1)
         self.cotacao, self.moeda = cotacao, cambio.REAL
 
     @classmethod
@@ -319,7 +325,7 @@ class Preco:
 
     @property
     def unitario(self):
-        return self.preco / self.por * (self.cotacao.valor if self.cotacao else 1)
+        return self.preco / self.por * (self.cotacao.valor if self.cotacao else 1) * self.fator
 
     @property
     def unitario_arredondado(self):
@@ -408,4 +414,21 @@ def tabela(itens, resultados, erros):
     if contagem["erro"]:
         resumo.append(("%d com erro" % contagem["erro"], False))
     colunas = (("PART NUMBER", "<"), ("DESCRIÇÃO", "<"), ("PREÇO UN.", ">"), ("ÚLT. PEDIDO", "<"))
-    return Tabela(colunas, linhas, resumo)
+    return Tabela(colunas, linhas, resumo, avisos=_avisos_de_conversao(resultados.values()))
+
+
+def _avisos_de_conversao(resultados):
+    """Uma linha por moeda convertida, para quem ler a tabela saber de onde veio o preço:
+    "EUR: PTAX de 27.11.2026 (6,2345) × 1,3"."""
+    cotacoes = {}
+    for resultado in resultados:
+        if isinstance(resultado, Preco) and resultado.cotacao:
+            cotacoes[resultado.cotacao.moeda] = (resultado.cotacao, resultado.fator)
+    avisos = []
+    for moeda, (cotacao, fator) in sorted(cotacoes.items()):
+        aviso = "%s convertido pela PTAX de %s (%s)" % (
+            moeda, ".".join(reversed(cotacao.data.split("-"))), decimal(cotacao.valor, minimo=4, maximo=4))
+        if fator != 1:
+            aviso += " × %s, a taxa da empresa" % decimal(fator, minimo=1, maximo=4)
+        avisos.append(aviso)
+    return avisos

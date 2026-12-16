@@ -15,7 +15,7 @@ class TestPrecos(unittest.TestCase):
         sessao = simulacao.SessaoSimulada()
         resultado = precos.por_lote(sessao, ["60126038", "60126040", "x-erro"])
         self.assertEqual(resultado["60126038"].moeda, "BRL")
-        self.assertAlmostEqual(resultado["60126038"].unitario, 5500.18 / 100 * cambio.COTACAO_SIMULADA, places=4)
+        self.assertAlmostEqual(resultado["60126038"].unitario, 5500.18 / 100 * cambio.COTACAO_SIMULADA * 1.3, places=4)
         self.assertIsInstance(resultado["x-erro"], Exception)
         linha = str(resultado["60126038"])
         self.assertIn("BRL", linha)
@@ -42,6 +42,19 @@ class TestPrecos(unittest.TestCase):
         self.assertEqual((pn, descricao), ("60126038", "Chicote PWR Relé 038"))
         self.assertEqual(preco, resultado["60126038"].unitario_texto())
         self.assertEqual(copiado[0].split("\n")[1:], ["", "sem-pedido"])
+
+    def test_euro_com_a_taxa_da_empresa(self):
+        preco = precos.Preco(10.0, 1, "EUR", "4500000001", "2026-12-01")
+        preco.converter(cambio.Cotacao("EUR", 6.20, "2026-11-27"))
+        self.assertEqual(preco.unitario_texto(), "80,60")  # 10,00 × 6,20 × 1,3
+        dolar = precos.Preco(10.0, 1, "USD", "4500000002", "2026-12-01")
+        dolar.converter(cambio.Cotacao("USD", 5.40, "2026-11-27"))
+        self.assertEqual(dolar.unitario_texto(), "54,00")  # sem taxa para o dólar
+        real = precos.Preco(10.0, 1, "BRL", "4500000003", "2026-12-01")
+        self.assertEqual(real.unitario_texto(), "10,00")
+        avisos = precos.tabela(["a", "b"], {"a": preco, "b": dolar}, {}).avisos
+        self.assertEqual(avisos, ["EUR convertido pela PTAX de 27.11.2026 (6,2000) × 1,3, a taxa da empresa",
+                                  "USD convertido pela PTAX de 27.11.2026 (5,4000)"])
 
     def test_sem_cotacao_o_item_falha(self):
         with mock.patch.object(cambio, "cotacao", side_effect=cambio.ErroCambio("sem rede")):

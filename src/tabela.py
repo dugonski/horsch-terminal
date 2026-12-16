@@ -51,7 +51,8 @@ def desenhar(tabela, largura_da_tela):
     saida = [[(MARGEM + aviso, FRACO)] for aviso in tabela.avisos]
     if tabela.selos:
         saida += _selos(tabela.selos, largura_da_tela)
-        saida.append([])
+    if tabela.selos or tabela.avisos:
+        saida.append([])  # uma linha em branco antes do cabeçalho
     if not tabela.linhas:
         return saida
     celulas = [[(_cortar(texto), cor) for texto, cor in valores] for _, valores in tabela.linhas]

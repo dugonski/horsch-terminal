@@ -121,6 +121,10 @@ a lista direto da tela do SAP, sem exportar planilha.
   cotação **PTAX de venda** mais recente do Banco Central (o fechamento do último
   dia útil). Sem
   acesso ao site do Banco Central, o part number falha em vez de sair em outra moeda.
+- **Taxa do euro**: depois da PTAX, o preço em **EUR** é multiplicado por **1,3**, a taxa
+  da empresa (10,00 EUR com a PTAX a 6,20 vira R$ 80,60). Outras moedas usam só a PTAX.
+  A taxa fica em `FATORES`, no começo de `macros/precos_me2m.py`. Acima da tabela, o
+  app mostra a PTAX usada e a taxa: `EUR convertido pela PTAX de 27.11.2026 (6,2345) × 1,3`.
 - **Centro 8500**: preenchido na seleção da ME2M e conferido pela coluna Cen.
 - **Ignorados**: itens com preço zero e linhas de subtotal.
 - **Formato**: sempre 2 casas, arredondado como dinheiro (127,8875 vira 127,89;
