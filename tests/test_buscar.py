@@ -17,8 +17,15 @@ class TestBuscar(unittest.TestCase):
 
     def test_sem_asterisco_procura_em_qualquer_parte(self):
         resultado = buscar.por_item(simulacao.SessaoSimulada(), "dt(2) 1000")
-        self.assertEqual(resultado.padrao, "*dt(2) 1000*")
+        self.assertEqual(resultado.padrao, "*dt(2)*1000*")
         self.assertEqual([material for material, _ in resultado.materiais], ["60126038", "00347352"])
+
+    def test_espacos_viram_asteriscos(self):
+        self.assertEqual(busca_material.padrao_de("dnh 1000"), "*dnh*1000*")
+        self.assertEqual(busca_material.padrao_de("  cabo   ext  dt(2) "), "*cabo*ext*dt(2)*")
+        self.assertEqual(busca_material.padrao_de("*dnh 1000*"), "*dnh 1000*")  # com asterisco, como foi digitado
+        resultado = buscar.por_item(simulacao.SessaoSimulada(), "cabo 2000")  # palavras separadas no texto
+        self.assertIn("60126040", [material for material, _ in resultado.materiais])
 
     def test_nome_sem_resultado_falha(self):
         with self.assertRaises(ErroSap):

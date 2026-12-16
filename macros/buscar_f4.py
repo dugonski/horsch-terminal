@@ -2,7 +2,7 @@
 
 Cada nome da lista é procurado de um por vez na busca de material (F4) da LS24, só
 em português; sem asteriscos, em qualquer parte do texto ("cabo ext" vira
-"*cabo ext*"). No fim, os materiais de todas as buscas viram uma lista final só,
+"*cabo*ext*"). No fim, os materiais de todas as buscas viram uma lista final só,
 sem repetir part number, que vai para o Ctrl+V: part number e descrição, um por
 linha. Com os nomes vindos de um .xlsx (coluna A), a lista também é gravada numa
 planilha nova ao lado dela.

@@ -18,8 +18,10 @@ MAXIMO_DE_RESULTADOS = 5000
 
 
 def padrao_de(busca):
-    """Sem asteriscos, procura em qualquer parte do texto: "cabo ext" vira "*cabo ext*"."""
-    return busca if "*" in busca else "*%s*" % busca
+    """Sem asteriscos, procura as palavras em qualquer parte do texto e em qualquer
+    distância uma da outra: "dnh 1000" vira "*dnh*1000*". Com asteriscos, vai como
+    foi digitado."""
+    return busca if "*" in busca else "*%s*" % "*".join(busca.split())
 
 
 def procurar(sap, padrao, limite=None):

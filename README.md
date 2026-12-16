@@ -197,7 +197,9 @@ lista vão **numa consulta só da LX02**, pela seleção múltipla de material:
 ### Por texto breve
 
 1. Pesquisa o texto na busca de material (F4) da LS24, só em português. Sem
-   asteriscos, procura em qualquer parte: `cabo ext` vira `*cabo ext*`.
+   asteriscos, procura as palavras em qualquer parte do texto: `dnh 1000` vira
+   `*dnh*1000*` (acha "DNH 1000" e também "DNH TUBO 1000"). Com asteriscos, a busca vai
+   como foi digitada.
 2. Busca o **estoque disponível**:
    - **até 5 materiais**: na LS24, um por vez;
    - **mais de 5**: direto na LX02, numa consulta só filtrada pelo mesmo texto.
@@ -243,7 +245,8 @@ consultar estoque (por isso é mais rápido que o `/estoque`).
     *1000*
 
 1. Cada nome é procurado **de um por vez** na busca de material (F4) da LS24, só em
-   português. Sem asteriscos, procura em qualquer parte: `cabo ext` vira `*cabo ext*`.
+   português. Sem asteriscos, procura as palavras em qualquer parte do texto: `dnh 1000`
+   vira `*dnh*1000*`. Com asteriscos, a busca vai como foi digitada.
 2. Uma linha de **selos** mostra cada nome e quantos materiais achou; nome sem
    resultado fica em vermelho.
 3. No fim, todos viram uma **lista final**, na ordem da lista colada e sem repetir
