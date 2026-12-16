@@ -9,7 +9,7 @@ import sys
 from src import registro, sap
 from src.app import App
 
-VERSAO = "0.11.13-alpha"
+VERSAO = "0.12.0-alpha"
 
 
 def main():
