@@ -96,6 +96,16 @@ class TestErrosNoApp(ComApp):
         self.app.executar_se_nao_for_colagem(TecladoFalso())
         self.assertEqual(self.copiado.call_args[0][0].split("\n")[1], "")  # a linha vazia continua lá
 
+    def test_coluna_colada_junto_do_comando_vai_inteira_para_o_historico(self):
+        for letra in "/precos 60126038":  # "/precos " + Ctrl+V de uma coluna do Excel
+            self.app.tecla_no_comando(letra)
+        self.app.tecla_no_comando("enter")
+        resto = [t for pn in ("60152681", "60149998") for t in list(pn) + ["enter"]]
+        self.app.executar_se_nao_for_colagem(TecladoFalso(resto))
+        self.app.tecla_na_lista("enter", 1.0)
+        self.assertEqual(self.app.historico[-1], "/precos 60126038 60152681 60149998")
+        self.assertNotIn("/precos 60126038", self.app.historico)  # o pedaço da primeira linha sai
+
     def test_buscas_com_espaco_voltam_separadas(self):
         self.rodar("/buscar")
         for tecla in list("dt(2) 1000") + ["enter"] + list("dt(3)") + ["enter"]:
