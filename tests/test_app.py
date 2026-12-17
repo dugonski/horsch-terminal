@@ -52,15 +52,15 @@ class TestApp(ComApp):
         self.assertTrue(self.app.decidir_execucao)
         self.app.executar_se_nao_for_colagem(TecladoFalso(list("60126040") + ["enter"]))
         self.assertEqual(self.app.itens, ["60126038", "60126040"])
-        self.assertNotIn("Concluído", self.saida.getvalue())
+        self.assertNotIn("encontrados", self.saida.getvalue())
         self.app.tecla_na_lista("enter", 1.0)
-        self.assertIn("Concluído · 2 de 2", self.saida.getvalue())
+        self.assertIn("2 encontrados", self.saida.getvalue())
 
     def test_comando_digitado_roda_na_hora(self):
         self.digitar("/precos 60126038")
         self.app.tecla_no_comando("enter")
         self.app.executar_se_nao_for_colagem(TecladoFalso())
-        self.assertIn("Concluído · 1 de 1", self.saida.getvalue())
+        self.assertIn("1 encontrado", self.saida.getvalue())
 
     # ---- comandos ----
 
@@ -73,7 +73,10 @@ class TestApp(ComApp):
     def test_aviso_de_versao_nova(self):
         self.app.nova_versao = "9.9.9-alpha"
         self.app.desenhar_entrada()
-        self.assertIn("v9.9.9-alpha disponível", self.saida.getvalue())
+        linha = next(linha for linha in self.saida.getvalue().split("\n") if "9.9.9" in linha)
+        self.assertIn("\x1b[1;38;2;255;255;255;48;2;195;23;39m ↑ v9.9.9-alpha \x1b[0m", linha)  # o selo
+        self.assertIn("/atualizar", linha)
+        self.assertIn("/ para comandos", linha)
 
     # ---- login e senha ----
 
@@ -107,8 +110,10 @@ class TestEstoqueNoApp(ComApp):
         self.app.executar_se_nao_for_colagem(TecladoFalso(list("*dt(2)*") + ["enter"]))
         self.assertEqual(self.app.itens, ["60126038", "60126040", "*dt(2)*"])
         self.app.tecla_na_lista("enter", 1.0)
-        saida = self.saida.getvalue()
-        self.assertIn("Concluído · 3 de 3", saida)
+        saida = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", self.saida.getvalue())  # sem as cores
+        self.assertIn("Buscas   *dt(2)*  5 com estoque ", saida)  # o selo da busca por texto
+        self.assertRegex(saida, r"▌  60126038 +CABO EXT\. DT\(2\) 1000 +4 PEÇ +60126038, \*dt\(2\)\*")
+        self.assertIn("5 com estoque   ·", saida)
         self.assertNotIn("consultando um por vez", saida)
 
 
@@ -119,10 +124,49 @@ class TestPrecosNoApp(ComApp):
         self.app.executar_se_nao_for_colagem(TecladoFalso())
         self.app.tecla_na_lista("enter", 1.0)
         saida = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", self.saida.getvalue())  # sem as cores
-        self.assertRegex(saida, r"× 60149998 +RELÉ 12V 25A NA DT\(2\) C/ DIODO +Nenhum pedido encontrado")
-        self.assertIn("2 com sucesso", saida)
-        self.assertIn("1 com falha", saida)
+        self.assertRegex(saida, r"PART NUMBER +DESCRIÇÃO +PREÇO ORIGINAL +PREÇO UN\. +ÚLT\. PEDIDO")  # tela de 80: a descrição encolhe
+        self.assertRegex(saida, r"▌  60126038 +Chicote PWR Rel… +55,0018 EUR +R\$ 443,31 +16\.11\.2026")
+        self.assertRegex(saida, r"▌  60149998 +RELÉ 12V 25A NA… +sem pedido +-")
+        self.assertIn("▌ 2 encontrados   ▌ 1 sem pedido", saida)
+        self.assertIn("Copiado para o Ctrl+V", saida)
         self.assertNotIn("Falharam", saida)
         linhas = self.copiado.call_args[0][0].split("\n")
         self.assertEqual(linhas[1], "60149998\tRELÉ 12V 25A NA DT(2) C/ DIODO")
-        self.assertEqual(len(linhas[0].split("\t")), 3)
+        self.assertEqual(linhas[0].split("\t")[2:], ["443,31", "55,0018", "EUR"])  # reais, original e moeda
+
+
+class TestMenuDeComandos(ComApp):
+    def menu(self):
+        self.saida.truncate(0)
+        self.app.desenhar_entrada()
+        return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", self.saida.getvalue())
+
+    def test_grupos_sap_e_app_na_ordem_das_setas(self):
+        self.digitar("/")
+        tela = self.menu()
+        self.assertLess(tela.index("SAP"), tela.index("/pdfs"))
+        self.assertLess(tela.index("/precos"), tela.index("APP"))
+        self.assertLess(tela.index("APP"), tela.index("/login"))
+        nomes = [c.nome for c in self.app.sugestoes()]
+        self.assertEqual(nomes.index("precos") < nomes.index("login"), True)  # setas seguem a tela
+        self.assertIn("↑↓ escolhe · Tab completa · Enter executa · Esc fecha", tela)
+
+    def test_menu_mostra_o_resumo_e_a_ajuda_a_descricao_completa(self):
+        self.digitar("/pre")
+        self.assertIn("Preço do último pedido de compra (ME2M)", self.menu())
+        self.app.executar_comando("/ajuda")
+        self.assertIn("Preço em reais do pedido de compra mais recente", self.saida.getvalue())
+
+    def test_escolhido_tem_a_barra(self):
+        self.digitar("/l")
+        self.app.tecla_no_comando("baixo")
+        self.saida.truncate(0)
+        self.app.desenhar_entrada()
+        escolhida = self.app.sugestoes()[1].nome
+        linha = next(l for l in self.saida.getvalue().split("\n") if "/" + escolhida + " " in l)
+        self.assertIn("48;2;58;20;26", linha)  # fundo da seleção
+        self.assertIn("▌", linha)
+
+    def test_nome_exato_continua_primeiro(self):
+        self.digitar("/log")
+        self.assertEqual(self.app.sugestoes()[0].nome, "log")

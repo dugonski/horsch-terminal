@@ -68,8 +68,9 @@ class GradeLX02Simulada:
         return [("LGPLA", "PosDepósit"), ("MATNR", "Material"), ("MAKTX", "Texto breve material"),
                 ("VERME", "Estq.dispon."), ("MEINS", "UMB")]
 
-    def valores(self, colunas):
-        return [{coluna: linha.get(coluna, "") for coluna in colunas} for linha in self._linhas]
+    def valores(self, colunas, filtro=None):
+        self.lidas = [linha for linha in self._linhas if not filtro or filtro[1](linha.get(filtro[0], ""))]
+        return [{coluna: linha.get(coluna, "") for coluna in colunas} for linha in self.lidas]
 
     def coluna_oculta(self, nome, amostra=30):
         return False
@@ -170,7 +171,9 @@ class SessaoSimulada:
         if self._tela != "estoque":
             return []
         cabecalho = ["Nº depósito           850      Horsch do Brasil Prod.",
-                     "Material              %s" % self._material_ls24, "Centro                8500", "",
+                     "Material              %-8s %s" % (self._material_ls24, {
+                         material: texto for texto, _, material in self.CATALOGO}.get(self._material_ls24, "")),
+                     "Centro                8500", "",
                      "Estoques para o material",
                      "Tp. PosDepósit  QE EE BE BS      Estoque total Estoque disponível UMB Data EM",
                      "Dep. Lote       NL IA EA SA      Estoq.a armaz.  Estoq.a retirar Nºcertific"]

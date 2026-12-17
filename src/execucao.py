@@ -4,8 +4,9 @@ A App herda daqui; o app.py cuida do teclado, dos comandos e da tela.
 """
 import os
 import re
+import time
 
-from . import planilha, registro, sap
+from . import planilha, registro, sap, tabela
 from .tela import BOM, DESTAQUE, FRACO, RUIM, TITULO
 
 
@@ -94,14 +95,18 @@ class Execucao:
         for item in linhas:
             if item and item not in itens:
                 itens.append(item)
-        resultados = {}
+        resultados, erros = {}, {}
         total, feitos, falhas = len(itens), 0, []
         cancelado, erro_geral = False, None
+        comeco = time.monotonic()
+        # Macros com tabela(): nada sai item a item; no fim, uma tabela com todos.
+        com_tabela = hasattr(macro, "tabela")
 
         da_planilha = self.planilha
-        origem = " · " + os.path.basename(da_planilha[0]) if da_planilha else ""
+        origem = os.path.basename(da_planilha[0]) if da_planilha else ""
         rotulo = getattr(macro, "ROTULO_SINGULAR", macro.ROTULO) if total == 1 else macro.ROTULO
-        self.tela.imprimir(("  " + macro.TITULO, TITULO), (" · %d %s%s" % (total, rotulo, origem), FRACO))
+        contexto = ["%d %s" % (total, rotulo)] + [texto for texto in (getattr(macro, "CONTEXTO", ""), origem) if texto]
+        self.tela.imprimir(("  " + macro.TITULO, TITULO), ("  ·  " + "  ·  ".join(contexto), FRACO))
         registro.info("macro /%s · %d %s%s", macro.COMANDO, total, rotulo, origem)
         self.mostrar_andamento("Conectando ao SAP...")
         # inicio() pode devolver outra sessão (uma janela nova) para os itens rodarem nela;
@@ -131,18 +136,24 @@ class Execucao:
             if getattr(retorno, "falhou", False):
                 falhas.append(item)
                 registro.info("/%s: item %s · %s", macro.COMANDO, item, retorno)
+                if com_tabela:
+                    return
                 self.tela.imprimir(("  × ", RUIM), item.ljust(largura_do_item),
                                    *[("  " + texto, cor) if indice == 0 else (texto, cor)
                                      for indice, (texto, cor) in enumerate(retorno.trechos())])
                 return
             feitos += 1
+            if com_tabela:
+                return
             texto = str(retorno) if retorno is not None else getattr(macro, "SUCESSO", "ok")
             self.tela.imprimir(("  √ ", BOM), item.ljust(largura_do_item), ("  " + texto, FRACO))
 
         def falhar(item, erro):
             falhas.append(item)
+            erros[item] = erro if isinstance(erro, Exception) else Exception(erro)
             registro.erro("/%s: item %s" % (macro.COMANDO, item), erro)
-            self.tela.imprimir(("  × ", RUIM), item.ljust(largura_do_item), ("  %s" % erro, RUIM))
+            if not com_tabela:
+                self.tela.imprimir(("  × ", RUIM), item.ljust(largura_do_item), ("  %s" % erro, RUIM))
 
         # por_lote() trata os itens de uma vez e devolve {item: resultado ou exceção}; os
         # itens que ele não devolver seguem com por_item(). Se ele falhar, vão todos um a um.
@@ -194,37 +205,54 @@ class Execucao:
 
         if aviso_do_fim:
             self.tela.imprimir(("  × Ao finalizar: " + aviso_do_fim, RUIM))
+        # O que concluir() e preencher_planilha() devolvem: cada linha é um texto (sai em
+        # destaque) ou uma lista de trechos (texto, cor).
+        extras = []
         # Lista vinda de um .xlsx: preencher_planilha() grava os resultados no arquivo.
-        # Como em concluir(), cada linha devolvida é um texto ou uma lista de trechos.
         if preparada and resultados and da_planilha and hasattr(macro, "preencher_planilha"):
             caminho, linhas_da_planilha, cabecalho = da_planilha
             try:
-                for linha in macro.preencher_planilha(caminho, linhas_da_planilha, cabecalho, resultados) or []:
-                    if isinstance(linha, str):
-                        self.tela.imprimir(("  " + linha, TITULO))
-                    else:
-                        self.tela.imprimir(*linha)
+                extras += macro.preencher_planilha(caminho, linhas_da_planilha, cabecalho, resultados) or []
             except Exception as erro:
                 registro.erro("/%s: ao preencher a planilha" % macro.COMANDO, erro)
-                self.tela.imprimir(("  × Ao preencher a planilha: %s" % erro, RUIM))
+                extras.append([("  × Ao preencher a planilha: %s" % erro, RUIM)])
         # concluir() recebe as linhas da lista e o que por_item devolveu para cada item.
         elif preparada and resultados and hasattr(macro, "concluir"):
             try:
-                # Cada linha é um texto (sai em destaque) ou uma lista de trechos (texto, cor).
-                for linha in macro.concluir(linhas, resultados) or []:
-                    if isinstance(linha, str):
-                        self.tela.imprimir(("  " + linha, TITULO))
-                    else:
-                        self.tela.imprimir(*linha)
+                extras += macro.concluir(linhas, resultados) or []
             except Exception as erro:
                 registro.erro("/%s: ao concluir" % macro.COMANDO, erro)
-                self.tela.imprimir(("  × Ao concluir: %s" % erro, RUIM))
+                extras.append([("  × Ao concluir: %s" % erro, RUIM)])
+
+        resultado_em_tabela, copiado = None, False
+        if com_tabela and (resultados or erros):
+            # "Copiado para o Ctrl+V" vai para o resumo, no fim da tabela.
+            copiado = tabela.COPIADO in extras
+            extras = [linha for linha in extras if linha != tabela.COPIADO]
+            feitos_na_ordem = [item for item in itens if item in resultados or item in erros]
+            try:
+                resultado_em_tabela = macro.tabela(feitos_na_ordem, resultados, erros)
+            except Exception as erro:
+                registro.erro("/%s: ao montar a tabela" % macro.COMANDO, erro)
+                self.tela.imprimir(("  × Ao montar a tabela: %s" % erro, RUIM))
+            if resultado_em_tabela is not None:
+                self.tela.imprimir()
+                for linha in tabela.desenhar(resultado_em_tabela, self.tela.largura):
+                    self.tela.imprimir(*linha, cortar=True)
+        for linha in extras:
+            if isinstance(linha, str):
+                self.tela.imprimir(("  " + linha, TITULO))
+            else:
+                self.tela.imprimir(*linha)
         registro.info("/%s terminou · %d ok · %d com falha%s", macro.COMANDO, feitos, len(falhas),
                       " · cancelado" if cancelado else (" · erro geral" if erro_geral is not None else ""))
         if erro_geral is not None:
             self.tela.imprimir(("  × " + erro_geral, RUIM))
         elif cancelado:
             self.tela.imprimir(("  Cancelado · %d concluídos de %d" % (feitos, total), FRACO))
+        elif resultado_em_tabela is not None:
+            self.tela.imprimir()
+            self.tela.imprimir(*tabela.linha_de_resumo(resultado_em_tabela.resumo, time.monotonic() - comeco, copiado))
         elif not falhas:
             self.tela.imprimir(("  Concluído · %d de %d" % (feitos, total), BOM))
         else:

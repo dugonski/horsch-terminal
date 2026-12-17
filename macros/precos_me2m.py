@@ -4,24 +4,31 @@ A lista da ME2M é lida na tela do SAP, sem exportar para planilha. Os preços s
 divididos pela unidade de preço (preço por 100 vira preço por 1) e, no fim, vão
 para a área de transferência na mesma ordem da lista colada, para colar de volta
 no Excel ou no Google Sheets. Preços em outra moeda (EUR, USD...) são convertidos
-para reais pela cotação PTAX de venda mais recente do Banco Central.
+para reais pela cotação PTAX de venda mais recente do Banco Central; os em euro
+ainda são multiplicados pela taxa da empresa (FATORES).
 """
 import unicodedata
 from decimal import ROUND_HALF_UP, Decimal
 
-from src import cambio, sap as _sap
+from src import busca_material, cambio, sap as _sap
 from src.formatos import data_iso, decimal, numero
 from src.sap import ErroSap
+from src.tabela import COPIADO, Tabela
 from src.tela import FRACO, RUIM
 
 COMANDO = "precos"
 TITULO = "Preços ME2M"
 DESCRICAO = "Preço em reais do pedido de compra mais recente de cada part number (ME2M, centro 8500)"
+RESUMO = "Preço do último pedido de compra (ME2M)"  # texto curto do menu de comandos
 ROTULO = "part numbers"
 ROTULO_SINGULAR = "part number"
 LINHAS = True  # uma linha colada = um item, para os preços voltarem alinhados
+CONTEXTO = "centro 8500"  # aparece no título, ao lado da quantidade
 
 CENTRO = "8500"
+# Depois da conversão pela PTAX, o preço nessas moedas é multiplicado pela taxa da
+# empresa: 10,00 EUR com a PTAX a 6,20 vira 10,00 × 6,20 × 1,3 = R$ 80,60.
+FATORES = {"EUR": 1.3}
 CAMPO_MATERIAL = "wnd[0]/usr/ctxtEM_MATNR-LOW"
 CAMPO_CENTRO = "wnd[0]/usr/ctxtEM_WERKS-LOW"
 SELECAO_MULTIPLA = "wnd[0]/usr/btn%_EM_MATNR_%_APP_%-VALU_PUSH"
@@ -112,10 +119,7 @@ def por_item(sap, material):
 
 
 SEM_PEDIDO = "Nenhum pedido encontrado"
-CAMPO_MATERIAL_MM03 = "wnd[0]/usr/ctxtRMMG1-MATNR"
-# Texto breve na aba Dados básicos 1 da MM03; se o caminho mudar, é procurado pelo nome.
-CAMPO_TEXTO_MM03 = ("wnd[0]/usr/tabsTABSPR1/tabpSP01/ssubTABFRA1:SAPLMGMM:2004/"
-                    "subSUB1:SAPLMGD1:1002/txtMAKT-MAKTX")
+
 
 
 def _sem_pedido(sap, material, texto=None):
@@ -123,26 +127,8 @@ def _sem_pedido(sap, material, texto=None):
     outros centros ou sem preço) ou, se ela não mostrou nada, da MM03. Material que
     não existe falha com a mensagem do SAP."""
     if texto is None:
-        texto = _texto_da_mm03(sap, material)
+        texto = busca_material.texto_da_mm03(sap, material)
     return SemPedido(material, texto)
-
-
-def _texto_da_mm03(sap, material):
-    sap.texto("wnd[0]/tbar[0]/okcd", "/nmm03")
-    sap.tecla("wnd[0]", 0)
-    sap.texto(CAMPO_MATERIAL_MM03, material)
-    sap.tecla("wnd[0]", 0)
-    sap.conferir_status()  # material que não existe
-    if sap.existe("wnd[1]"):  # seleção de visões: confirma as que já vêm marcadas
-        sap.tecla("wnd[1]", 0)
-        sap.conferir_status()
-    try:
-        return str(sap.ler(CAMPO_TEXTO_MM03) or "")
-    except ErroSap:
-        try:
-            return sap.ler_por_nome("MAKT-MAKTX")
-        except ErroSap:
-            return ""  # sem descrição, mas o part number continua na lista
 
 
 def _preencher_centro(sap):
@@ -198,8 +184,9 @@ def _chave(material):
 
 
 def concluir(linhas, resultados):
-    """Copia part number, texto breve e preço unitário, uma linha por part number e na
-    ordem da lista, em três colunas. Sem pedido, a linha leva part number e texto breve,
+    """Copia part number, texto breve, preço unitário em reais, preço original e moeda
+    original, uma linha por part number e na ordem da lista. O preço original vem
+    depois do preço em reais para não mudar as colunas de quem já colava. Sem pedido, a linha leva part number e texto breve,
     sem preço; part numbers que falharam levam só o part number e linhas vazias da lista
     continuam vazias."""
     from src import area_de_transferencia
@@ -210,28 +197,31 @@ def concluir(linhas, resultados):
         if isinstance(resultado, SemPedido):
             valores.append("%s\t%s" % (pn, resultado.texto))
         elif resultado:
-            valores.append("%s\t%s\t%s" % (pn, resultado.texto, resultado.unitario_texto()))
+            valores.append("\t".join((pn, resultado.texto, resultado.unitario_texto(),
+                                      resultado.original_texto(com_moeda=False), resultado.moeda_original)))
         else:
             valores.append(pn)
     if area_de_transferencia.copiar("\n".join(valores)):
-        return ["Conteúdo copiado para o Ctrl+V"]
+        return [COPIADO]
     # Sem área de transferência: mostra na tela, para copiar à mão.
     return ["Não foi possível copiar automaticamente. Preços na ordem da lista:"] + [
         valor.replace("\t", "  ") or "-" for valor in valores]
 
 
-# Colunas da planilha: achadas pelo cabeçalho da linha 1; sem cabeçalho, B, C e D.
+# Colunas da planilha: achadas pelo cabeçalho da linha 1; sem cabeçalho, B a F.
 # (coluna padrão, nomes aceitos no cabeçalho, título escrito quando ele está vazio)
 COLUNAS_DA_PLANILHA = {
     "descricao": ("B", ("descricao", "texto breve", "texto"), "Descrição"),
     "preco": ("C", ("preco", "preco unitario", "preco liquido"), "Preço"),
     "moeda": ("D", ("moeda",), "Moeda"),
+    "original": ("E", ("preco original",), "Preço original"),
+    "moeda_original": ("F", ("moeda original",), "Moeda original"),
 }
 
 
 def preencher_planilha(caminho, linhas, cabecalho, resultados):
-    """Grava descrição (texto breve), preço unitário e moeda ao lado de cada part
-    number da planilha. Linhas sem pedido recebem só a descrição."""
+    """Grava descrição (texto breve), preço unitário, moeda, preço original e moeda
+    original ao lado de cada part number da planilha. Linhas sem pedido recebem só a descrição."""
     from src import planilha
 
     titulos = {_sem_acento(titulo): coluna for coluna, titulo in cabecalho.items()}
@@ -256,7 +246,9 @@ def preencher_planilha(caminho, linhas, cabecalho, resultados):
         elif resultado:
             valores[linha] = {colunas["descricao"]: resultado.texto,
                               colunas["preco"]: resultado.unitario_arredondado,
-                              colunas["moeda"]: resultado.moeda}
+                              colunas["moeda"]: resultado.moeda,
+                              colunas["original"]: resultado.original,
+                              colunas["moeda_original"]: resultado.moeda_original}
     preenchidas = len([linha for linha in valores if linha != 1 or 1 not in estilos])
     if not preenchidas:
         return ["Nenhum preço encontrado; a planilha não foi alterada."]
@@ -298,9 +290,11 @@ class Preco:
         self.texto = " ".join(texto.split())  # sem tabs ou quebras, para não desalinhar a colagem
         self.largura_do_texto, self.largura_do_preco = self.LARGURA_DO_TEXTO, self.LARGURA_DO_PRECO
         self.cotacao = None  # cambio.Cotacao, quando o pedido foi em outra moeda
+        self.fator = 1  # taxa da empresa para a moeda do pedido (FATORES)
 
     def converter(self, cotacao):
-        """Passa o preço para reais."""
+        """Passa o preço para reais, já com a taxa da empresa da moeda do pedido."""
+        self.fator = FATORES.get(cotacao.moeda.upper(), 1)
         self.cotacao, self.moeda = cotacao, cambio.REAL
 
     @classmethod
@@ -315,8 +309,23 @@ class Preco:
             preco.largura_do_texto, preco.largura_do_preco = texto, valor
 
     @property
+    def original(self):
+        """O preço como está no SAP, só dividido pela unidade de preço, na moeda do
+        pedido e sem arredondar: 5500,18 EUR por 100 vira 55,0018."""
+        return round(self.preco / self.por, 6)
+
+    @property
+    def moeda_original(self):
+        return self.cotacao.moeda if self.cotacao else self.moeda
+
+    def original_texto(self, com_moeda=True):
+        """"55,0018 EUR" na tela; sem a moeda, o número para o Ctrl+V."""
+        texto = decimal(self.original, minimo=2, maximo=6)
+        return "%s %s" % (texto, self.moeda_original) if com_moeda else texto
+
+    @property
     def unitario(self):
-        return self.preco / self.por * (self.cotacao.valor if self.cotacao else 1)
+        return self.preco / self.por * (self.cotacao.valor if self.cotacao else 1) * self.fator
 
     @property
     def unitario_arredondado(self):
@@ -382,3 +391,44 @@ def _localizar_colunas(disponiveis):
             ", ".join(nomes_legiveis[chave] for chave in faltando),
             ", ".join(titulo or nome for nome, titulo in disponiveis)))
     return achadas
+
+
+def tabela(itens, resultados, erros):
+    """Uma linha por part number: descrição, preço unitário em reais e data do pedido."""
+    linhas, contagem = [], {"ok": 0, "sem": 0, "erro": 0}
+    for pn in itens:
+        resultado = resultados.get(pn)
+        if isinstance(resultado, Preco):
+            contagem["ok"] += 1
+            linhas.append((True, [(pn, "forte"), (resultado.texto, "normal"), (resultado.original_texto(), "fraco"),
+                                  ("R$ " + resultado.unitario_texto(), "forte"),
+                                  (".".join(reversed(resultado.data.split("-"))), "fraco")]))
+        elif isinstance(resultado, SemPedido):
+            contagem["sem"] += 1
+            linhas.append((False, [(pn, "forte"), (resultado.texto, "normal"), ("", "fraco"), ("sem pedido", "ruim"), ("-", "fraco")]))
+        else:
+            contagem["erro"] += 1
+            linhas.append((False, [(pn, "forte"), (str(erros.get(pn, "sem resultado")), "ruim"), ("", "fraco"), ("", "fraco"), ("", "fraco")]))
+    resumo = [("%d %s" % (contagem["ok"], "encontrado" if contagem["ok"] == 1 else "encontrados"), True)]
+    if contagem["sem"]:
+        resumo.append(("%d sem pedido" % contagem["sem"], False))
+    if contagem["erro"]:
+        resumo.append(("%d com erro" % contagem["erro"], False))
+    colunas = (("PART NUMBER", "<"), ("DESCRIÇÃO", "<"), ("PREÇO ORIGINAL", ">"), ("PREÇO UN.", ">"), ("ÚLT. PEDIDO", "<"))
+    return Tabela(colunas, linhas, resumo, avisos=_avisos_de_conversao(resultados.values()))
+
+
+def _avisos_de_conversao(resultados):
+    """Uma linha por moeda convertida, para quem ler a tabela saber de onde veio o preço:
+    "Valor EUR: 6,2345   ·   Taxa importação: 1,3"."""
+    cotacoes = {}
+    for resultado in resultados:
+        if isinstance(resultado, Preco) and resultado.cotacao:
+            cotacoes[resultado.cotacao.moeda] = (resultado.cotacao, resultado.fator)
+    avisos = []
+    for moeda, (cotacao, fator) in sorted(cotacoes.items()):
+        aviso = "Valor %s: %s" % (moeda, decimal(cotacao.valor, minimo=4, maximo=4))
+        if fator != 1:
+            aviso += "   ·   Taxa importação: %s" % decimal(fator, minimo=1, maximo=4)
+        avisos.append(aviso)
+    return avisos
