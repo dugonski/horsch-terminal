@@ -26,14 +26,16 @@ from src import busca_material
 from src.busca_material import colunas as _colunas, sem_acento as _sem_acento
 from src.formatos import decimal, numero
 from src.sap import ErroSap
-from src.tela import BOM, FRACO, RUIM
+from src.tabela import COPIADO, Tabela
 
 COMANDO = "estoque"
 TITULO = "Estoque"
 DESCRICAO = "Estoque disponível por part number ou pelo texto breve (ex.: *dt(2)*)"
+RESUMO = "Estoque por part number ou texto breve (LX02/LS24)"  # texto curto do menu de comandos
 ROTULO = "itens"
 ROTULO_SINGULAR = "item"
 TEXTO_LIVRE = True  # a busca vai inteira, mesmo com espaços
+CONTEXTO = "depósito 850  ·  centro 8500"  # aparece no título, ao lado da quantidade
 # Na planilha de entrada, a linha 1 só é cabeçalho se for um destes títulos (uma busca
 # como "cabo ext" não tem números e não pode ser confundida com cabeçalho).
 CABECALHOS = ("busca", "buscas", "pesquisa", "texto", "texto breve", "descricao", "descrição", "material", "materiais",
@@ -457,37 +459,68 @@ def _lista_final(buscas, resultados):
 
 
 def concluir(linhas, resultados):
-    """Lista final dos materiais com estoque achados pelos nomes (e dos que deram
-    erro), sem repetidos, e cópia para o Ctrl+V: material, texto breve e quantidade."""
+    """Copia a lista final, sem repetidos, para o Ctrl+V: material, texto breve e
+    quantidade. Part numbers entram mesmo sem estoque (0)."""
     from src import area_de_transferencia
 
-    final, avisos = _lista_final(linhas, resultados)
-    saida = [[("    " + aviso, FRACO)] for aviso in avisos]
     copia = []
-    for _, item, pn in final:
-        if pn:  # part number: já saiu na própria linha
+    for _, item, pn in _lista_final(linhas, resultados)[0]:
+        if pn:
             copia.append("%s\t%s\t%s" % (pn, item.texto if item else "", item.quantidade_texto() if item and item.quantidade else "0"))
         elif not item.erro:
             copia.append("%s\t%s\t%s" % (item.material, item.texto, item.quantidade_texto()))
-
-    itens = [item for _, item, pn in final if not pn]
-    if itens:
-        com_estoque = len([item for item in itens if not item.erro])
-        resumo = "Lista final · %d %s com estoque" % (com_estoque, "material" if com_estoque == 1 else "materiais")
-        saida.append(resumo)  # texto puro: o app mostra em destaque
-        largura_material = max(len(item.material) for item in itens)
-        largura_texto = min(40, max(len(item.texto) for item in itens))
-        largura_numero = max(len(item.quantidade_texto()) for item in itens)
-        for item in itens:
-            texto = item.texto if len(item.texto) <= largura_texto else item.texto[:largura_texto - 1] + "…"
-            colunas = "%s  %s" % (item.material.ljust(largura_material), texto.ljust(largura_texto))
-            if item.erro:
-                saida.append([("    × ", RUIM), (colunas + "  " + item.erro, RUIM)])
-            else:
-                saida.append([("    √ ", BOM), colunas + "  ", (item.quantidade_texto().rjust(largura_numero) + " " + item.unidade, BOM)])
     if copia and area_de_transferencia.copiar("\n".join(copia)):
-        saida.append("Conteúdo copiado para o Ctrl+V")
-    return saida
+        return [COPIADO]
+    return []
+
+
+def tabela(buscas, resultados, erros):
+    """Selos com cada busca por texto e a lista final, sem repetidos, com part number,
+    descrição, estoque disponível e a busca que achou cada material."""
+    selos, avisos = [], []
+    for busca in buscas:
+        if eh_pn(busca):
+            continue
+        resultado = resultados.get(busca)
+        if resultado:
+            texto = "%d com estoque" % len(resultado.com_estoque)
+            if resultado.interrompida:
+                texto += " · interrompida"
+            selos.append((resultado.padrao, texto, True))
+        else:
+            erro = str(erros.get(busca, ""))
+            nenhum = erro.startswith("nenhum material")
+            selos.append((busca_material.padrao_de(busca), "nenhum" if nenhum else "erro", False))
+            if not nenhum:
+                avisos.append("%s: %s" % (busca, erro))
+    final, avisos_das_buscas = _lista_final(buscas, resultados)
+    avisos = avisos_das_buscas + avisos
+
+    linhas, contagem = [], {"com": 0, "sem": 0, "erro": 0}
+    for padroes, item, pn in final:
+        busca = ", ".join(padroes)
+        if pn and not (item and item.quantidade):
+            contagem["sem"] += 1
+            linhas.append((False, [(pn, "forte"), (item.texto if item else "", "normal"), ("sem estoque", "ruim"), (busca, "fraco")]))
+        elif item.erro:
+            contagem["erro"] += 1
+            linhas.append((False, [(item.material, "forte"), (item.texto, "normal"), (item.erro, "ruim"), (busca, "fraco")]))
+        else:
+            contagem["com"] += 1
+            linhas.append((True, [(pn or item.material, "forte"), (item.texto, "normal"),
+                                  (item.quantidade_texto() + " " + item.unidade, "forte"), (busca, "fraco")]))
+    for busca in buscas:  # part number que falhou na LS24
+        if eh_pn(busca) and busca in erros:
+            contagem["erro"] += 1
+            linhas.append((False, [(busca, "forte"), ("", "normal"), (str(erros[busca]), "ruim"), (busca, "fraco")]))
+
+    resumo = [("%d com estoque" % contagem["com"], True)]
+    if contagem["sem"]:
+        resumo.append(("%d sem estoque" % contagem["sem"], False))
+    if contagem["erro"]:
+        resumo.append(("%d com erro" % contagem["erro"], False))
+    colunas = (("PART NUMBER", "<"), ("DESCRIÇÃO", "<"), ("DISPONÍVEL", ">"), ("BUSCA", "<"))
+    return Tabela(colunas, linhas, resumo, selos, avisos)
 
 
 def preencher_planilha(caminho, linhas, cabecalho, resultados):
