@@ -79,7 +79,8 @@ class TestEstoquePorPn(unittest.TestCase):
         self.assertEqual(set(resultado), {"60126038", "347357", "60000000"})  # a busca por texto fica de fora
         self.assertEqual(sessao.preenchidos["wnd[0]/usr/ctxtS1_LGNUM"], "850")
         self.assertEqual(sessao.preenchidos["wnd[0]/usr/ctxtWERKS-LOW"], "8500")
-        self.assertEqual(sessao._lote, ["60126038", "347357", "60000000"])
+        self.assertEqual(sessao._lote, [])  # a LX02 não tem campo de material: nada de seleção múltipla
+        self.assertFalse(any("MATNR" in campo for campo in sessao.preenchidos))
         self.assertEqual(resultado["60126038"].item.quantidade, 4)  # sem a posição PERDA
         self.assertEqual(resultado["347357"].item.quantidade, 10)  # zeros à esquerda não importam
         self.assertIsNone(resultado["60000000"].item)
@@ -150,27 +151,15 @@ class TestListaDeNomes(unittest.TestCase):
         self.assertEqual(linhas[2]["A"], "*dt(2) 1000*, *cabo ext*")  # os dois nomes acharam
 
 
-class TestCampoMaterialLX02(unittest.TestCase):
-    def sessao_com(self, campo_que_existe):
-        class Sessao(SessaoGravando):
-            def existe(self, id_):
-                if "MATNR-LOW" in id_:
-                    return id_.endswith("/ctxt" + campo_que_existe)
-                return super().existe(id_)
+class TestLX02SemCampoDeMaterial(unittest.TestCase):
+    """A tela da LX02 não tem campo de material: vem o depósito inteiro e o app filtra."""
 
-            def selecao_multipla(self, botao, valores):
-                self.botao_usado = botao
-                super().selecao_multipla(botao, valores)
-        return Sessao()
-
-    def test_usa_o_campo_que_existe_na_tela(self):
-        for campo, botao in (("MATNR-LOW", "btn%_MATNR_%"), ("S1_MATNR-LOW", "btn%_S1_MATNR_%")):
-            sessao = self.sessao_com(campo)
-            estoque.estoques_por_pn_lx02(sessao, ["60126038"])
-            self.assertIn(botao, sessao.botao_usado)
-            self.assertEqual(sessao.preenchidos["wnd[0]/usr/ctxt" + campo], "")
-
-    def test_sem_campo_de_material_cai_para_a_ls24(self):
-        with self.assertRaises(sap.ErroSap) as erro:
-            estoque.estoques_por_pn_lx02(self.sessao_com("NENHUM"), ["60126038"])
-        self.assertIn("MATNR-LOW", str(erro.exception))
+    def test_le_por_completo_so_as_linhas_dos_part_numbers(self):
+        sessao, grades = SessaoGravando(), []
+        grade = sessao.grade
+        sessao.grade = lambda: grades.append(grade()) or grades[-1]
+        estoques = estoque.estoques_por_pn_lx02(sessao, ["60126038", "347357"])
+        self.assertEqual(set(estoques), {"60126038", "347357"})  # o depósito tem outros materiais
+        self.assertGreater(len(grades[-1]._linhas), len(grades[-1].lidas))
+        lidas = {linha["MATNR"].lstrip("0") for linha in grades[-1].lidas}
+        self.assertEqual(lidas, {"60126038", "347357"})

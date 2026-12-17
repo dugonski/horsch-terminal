@@ -577,9 +577,12 @@ class Grade:
             pass
         return False
 
-    def valores(self, colunas):
+    def valores(self, colunas, filtro=None):
         """Uma lista de {coluna: texto} por linha. O SAP só manda para a tela as linhas
-        visíveis, então a grade é rolada em blocos enquanto é lida."""
+        visíveis, então a grade é rolada em blocos enquanto é lida.
+        filtro=(coluna, aceitar): lê primeiro só essa coluna e, das linhas em que
+        aceitar(valor) for falso, não lê o resto; numa lista de milhares de linhas
+        em que poucas interessam, isso corta a maior parte das leituras."""
         total = int(self._grade.chamar("RowCount") or 0)
         try:
             bloco = max(1, int(self._grade.chamar("VisibleRowCount") or 0))
@@ -592,6 +595,10 @@ class Grade:
                     self._grade.atribuir("FirstVisibleRow", linha)
                 except ErroSap:
                     pass
+            if filtro:
+                valor = str(self._grade.chamar("GetCellValue", linha, filtro[0]) or "").strip()
+                if not filtro[1](valor):
+                    continue
             linhas.append({coluna: str(self._grade.chamar("GetCellValue", linha, coluna) or "").strip() for coluna in colunas})
         return linhas
 

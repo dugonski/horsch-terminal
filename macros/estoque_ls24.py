@@ -1,7 +1,8 @@
 """Estoque disponível por part number ou pelo texto breve (ex.: *dt(2)*).
 
-Part numbers (só números, como 60126038) vão todos numa consulta só da LX02, filtrada
-pelos materiais (seleção múltipla); se a LX02 falhar, cada um é consultado na LS24.
+Part numbers (só números, como 60126038) vão todos numa consulta só da LX02: a tela
+dela não tem campo de material, então a lista do depósito vem inteira e o app fica
+só com as linhas dos part numbers. Se a LX02 falhar, cada um é consultado na LS24.
 
 Busca por texto breve:
 1. Na LS24, abre a busca de material (F4) e pesquisa o texto breve com curingas.
@@ -48,12 +49,6 @@ DEPOSITO = "850"  # nº do depósito (sistema de depósito)
 # Campos fixados na tela inicial de cada transação: (id, valor).
 SELECAO_LS24 = (("wnd[0]/usr/ctxtRL01S-LGNUM", DEPOSITO), ("wnd[0]/usr/ctxtRL01S-WERKS", CENTRO))
 SELECAO_LX02 = (("wnd[0]/usr/ctxtS1_LGNUM", DEPOSITO), ("wnd[0]/usr/ctxtWERKS-LOW", CENTRO))
-# Material na LX02: seleção múltipla com os part numbers da lista. O nome do campo
-# muda conforme a versão da tela; vale o primeiro que existir: (campo, botão).
-CAMPOS_MATERIAL_LX02 = (
-    ("wnd[0]/usr/ctxtMATNR-LOW", "wnd[0]/usr/btn%_MATNR_%_APP_%-VALU_PUSH"),
-    ("wnd[0]/usr/ctxtS1_MATNR-LOW", "wnd[0]/usr/btn%_S1_MATNR_%_APP_%-VALU_PUSH"),
-)
 # Posição de depósito: fica vazia, para a consulta pegar todas as posições.
 POSICAO_LX02 = "wnd[0]/usr/ctxtS1_LGPLA-LOW"
 SEPARADOR_DECIMAL = ","  # quantidades no formato do SAP em português (4,000 = quatro)
@@ -233,9 +228,6 @@ def estoques_lx02(sap, padrao):
     """[Item] dos materiais cujo texto breve casa com o padrão, com o estoque
     disponível somado das posições de depósito (menos as ignoradas)."""
     _abrir_lx02(sap)
-    campo = _campo_material_lx02(sap)
-    if campo:
-        sap.texto(campo[0], "")
     sap.clicar("wnd[0]/tbar[1]/btn[8]")  # Executar
     if sap.grade() is None:
         _, texto = sap.status()
@@ -259,14 +251,10 @@ def estoques_lx02(sap, padrao):
 
 
 def estoques_por_pn_lx02(sap, pns):
-    """{chave do material: Item} só dos part numbers com estoque disponível."""
+    """{chave do material: Item} só dos part numbers com estoque disponível. A tela da
+    LX02 não tem campo de material: a consulta traz o depósito inteiro e, na leitura,
+    só as linhas dos part numbers são lidas por completo."""
     _abrir_lx02(sap)
-    campo = _campo_material_lx02(sap)
-    if not campo:
-        raise ErroSap("o campo Material não apareceu na tela da LX02 (procurei %s)" % ", ".join(
-            nome.rsplit("/", 1)[-1][4:] for nome, _ in CAMPOS_MATERIAL_LX02))
-    sap.texto(campo[0], "")
-    sap.selecao_multipla(campo[1], pns)
     sap.clicar("wnd[0]/tbar[1]/btn[8]")  # Executar
     grade = sap.grade()
     if grade is None:
@@ -275,12 +263,7 @@ def estoques_por_pn_lx02(sap, pns):
         if tipo != "E" and _sem_acento(texto or "").startswith(("nenhum", "nao ", "no ")):
             return {}
         raise ErroSap(texto or "a LX02 não mostrou a lista de estoque")
-    return _somar_lx02(grade)
-
-
-def _campo_material_lx02(sap):
-    """(campo, botão da seleção múltipla) do Material na tela inicial da LX02, ou None."""
-    return next((campo for campo in CAMPOS_MATERIAL_LX02 if sap.existe(campo[0])), None)
+    return _somar_lx02(grade, {_chave(pn) for pn in pns})
 
 
 def _abrir_lx02(sap):
@@ -291,15 +274,17 @@ def _abrir_lx02(sap):
         sap.texto(POSICAO_LX02, "")
 
 
-def _somar_lx02(grade):
-    """{chave do material: Item} com o estoque disponível somado por material."""
+def _somar_lx02(grade, materiais=None):
+    """{chave do material: Item} com o estoque disponível somado por material. Com
+    materiais (chaves), só as linhas deles são lidas."""
     colunas = _colunas_da_grade(grade.colunas(), COLUNAS_LX02)
     # Centro e depósito, se estiverem na lista: confere linha a linha além da seleção.
     extras = _colunas_da_grade(grade.colunas(), CONFERIDAS_LX02, obrigatorias=False)
     colunas.update(extras)
     conferir = {chave: valor for chave, valor in (("centro", CENTRO), ("deposito", DEPOSITO)) if chave in extras}
     estoques = {}
-    for linha in grade.valores(list(colunas.values())):
+    filtro = (colunas["material"], lambda valor: _chave(valor) in materiais) if materiais else None
+    for linha in grade.valores(list(colunas.values()), filtro=filtro):
         if any(linha[colunas[chave]].strip() not in ("", valor) for chave, valor in conferir.items()):
             continue
         if any(ignorada in linha[colunas["posicao"]].upper() for ignorada in POSICOES_IGNORADAS):
