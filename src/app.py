@@ -90,6 +90,8 @@ class App(Execucao):
 
         self.estilo_do_logo = preferencias.ler_estilo_do_logo()
         self.sair = False
+        # Depois do /atualizar: o main.py fecha este app e abre a versão nova na mesma janela.
+        self.reiniciar = False
         self.texto = ""
         self.cursor = 0
         self.escolhida = 0      # sugestão destacada
@@ -460,11 +462,12 @@ class App(Execucao):
         registro.info("atualizado da v%s para a v%s (%s, %d arquivos)", self.versao_numero, publicada, ramo, len(trocados))
         self.tela.imprimir(("  √ ", BOM), "Atualizado da v%s para a v%s" % (self.versao_numero, publicada),
                            ("  branch %s · %d arquivos" % (ramo, len(trocados)), FRACO))
-        self.tela.imprimir(("  Feche e abra o app de novo para usar a versão nova.", TITULO))
         if lancador_mudou:
             self.tela.imprimir(("  O atalho horsch-terminal.cmd também mudou e não pode ser trocado com o app aberto:", FRACO))
             self.tela.imprimir(("  baixe o zip completo do GitHub para atualizá-lo.", FRACO))
+        self.tela.imprimir(("  Reiniciando na versão nova...", TITULO))
         self.tela.imprimir()
+        self.reiniciar = self.sair = True
 
     def criar_atalho(self):
         self.mostrar_andamento("Criando os atalhos...", cancelavel=False)
