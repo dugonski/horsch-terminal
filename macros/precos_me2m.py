@@ -24,6 +24,14 @@ ROTULO = "part numbers"
 ROTULO_SINGULAR = "part number"
 LINHAS = True  # uma linha colada = um item, para os preços voltarem alinhados
 CONTEXTO = "centro 8500"  # aparece no título, ao lado da quantidade
+# /ajuda: o exemplo da lista de comandos, os jeitos de usar e o que sai.
+EXEMPLO = "/precos 60126038"
+USOS = (("/precos 60126038 60152681", "vários part numbers de uma vez"),
+        ("/precos + Ctrl+V + Enter + Enter", "coluna copiada do Excel ou do Sheets"),
+        ("/precos C:\\lista.xlsx", "preenche a planilha (colunas B a F)"))
+SAIDAS = (("Ctrl+V", "part number · descrição · preço R$ · preço original · moeda"),
+          ("EUR", "valor × PTAX × 1,3 (taxa de importação)"),
+          ("Preço", "sempre 2 casas, mínimo 0,01"))
 
 CENTRO = "8500"
 # Depois da conversão pela PTAX, o preço nessas moedas é multiplicado pela taxa da

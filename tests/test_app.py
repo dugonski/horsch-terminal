@@ -154,8 +154,37 @@ class TestMenuDeComandos(ComApp):
     def test_menu_mostra_o_resumo_e_a_ajuda_a_descricao_completa(self):
         self.digitar("/pre")
         self.assertIn("Preço do último pedido de compra (ME2M)", self.menu())
-        self.app.executar_comando("/ajuda")
+        self.app.executar_comando("/ajuda precos")
         self.assertIn("Preço em reais do pedido de compra mais recente", self.saida.getvalue())
+
+    def test_ajuda_lista_todos_os_comandos_por_grupo(self):
+        with mock.patch("shutil.get_terminal_size", return_value=os.terminal_size((121, 24))):
+            self.app.executar_comando("/ajuda")
+        saida = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", self.saida.getvalue())
+        self.assertRegex(saida, r"SAP +O QUE FAZ +EXEMPLO")
+        self.assertRegex(saida, r"/precos +Preço do último pedido de compra \(ME2M\) +/precos 60126038")
+        self.assertLess(saida.index("/pdfs "), saida.index("  APP"))  # macros no SAP, antes do APP
+        self.assertRegex(saida, r"/sair +Fecha o app +Ctrl\+C")
+        for comando in self.app.comandos:
+            self.assertIn("/" + comando.nome + " ", saida)
+        self.assertIn("TECLAS", saida)
+
+    def test_ajuda_tela_estreita_tira_os_exemplos(self):
+        with mock.patch("shutil.get_terminal_size", return_value=os.terminal_size((81, 24))):
+            self.app.executar_comando("/ajuda")
+        saida = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", self.saida.getvalue())
+        self.assertNotIn("EXEMPLO", saida)
+        self.assertTrue(all(len(linha) <= 80 for linha in saida.split("\n")))
+
+    def test_ajuda_de_um_comando(self):
+        self.app.executar_comando("/ajuda /estoque")
+        saida = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", self.saida.getvalue())
+        self.assertIn("COMO USAR", saida)
+        self.assertRegex(saida, r"/estoque cabo ext +texto breve: vira \*cabo\*ext\*")
+        self.assertRegex(saida, r"Ctrl\+V +part number · descrição · quantidade")
+        self.saida.truncate(0)
+        self.app.executar_comando("/ajuda nada")
+        self.assertIn("Comando desconhecido: /nada", self.saida.getvalue())
 
     def test_escolhido_tem_a_barra(self):
         self.digitar("/l")

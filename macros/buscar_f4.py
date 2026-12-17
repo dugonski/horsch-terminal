@@ -22,6 +22,14 @@ ROTULO = "nomes"
 ROTULO_SINGULAR = "nome"
 TEXTO_LIVRE = True  # a busca vai inteira, mesmo com espaços
 CONTEXTO = "em português"  # aparece no título, ao lado da quantidade
+# /ajuda: o exemplo da lista de comandos, os jeitos de usar e o que sai.
+EXEMPLO = "/buscar dnh 1000"
+USOS = (("/buscar dnh 1000", "vira *dnh*1000*"),
+        ("/buscar *dnh 1000*", "com asterisco: exatamente como foi digitado"),
+        ("/buscar + Ctrl+V + Enter + Enter", "uma lista de nomes, um de cada vez"),
+        ("/buscar C:\\nomes.xlsx", 'grava "nomes - busca.xlsx"'))
+SAIDAS = (("Ctrl+V", "part number · descrição, sem repetidos"),
+          ("Limite", "5000 materiais por nome"))
 # Na planilha de entrada, a linha 1 só é cabeçalho se for um destes títulos.
 CABECALHOS = ("busca", "buscas", "pesquisa", "nome", "nomes", "texto", "texto breve", "descricao", "descrição")
 PLANILHA_NOVA = True  # o resultado vai para "<planilha> - busca.xlsx"; a de entrada não muda
