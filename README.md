@@ -327,7 +327,7 @@ em texto puro. Rode `/login --senha` e apague essa linha do arquivo.
 | `/atualizar --dev`   | Instala a versão em teste (branch `dev`), seja qual for o número |
 | `/atualizar --main`  | Volta para a versão publicada, mesmo que seja mais antiga |
 
-Depois de atualizar, feche e abra o app de novo.
+Depois de atualizar, o app reinicia sozinho na mesma janela, já na versão nova.
 
 Ao abrir, o app confere sozinho, em segundo plano, se a `main` tem uma versão mais
 nova. Se tiver, a linha de dica embaixo da caixa mostra, à direita, um selo

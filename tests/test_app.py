@@ -199,3 +199,31 @@ class TestMenuDeComandos(ComApp):
     def test_nome_exato_continua_primeiro(self):
         self.digitar("/log")
         self.assertEqual(self.app.sugestoes()[0].nome, "log")
+
+
+class TestReiniciarDepoisDeAtualizar(ComApp):
+    def test_versao_nova_baixada_reinicia(self):
+        from src import atualizador
+        with mock.patch.object(atualizador, "versao_publicada", return_value="9.0.0"), \
+                mock.patch.object(atualizador, "instalar", return_value=(["main.py"], False)):
+            self.app.atualizar()
+        self.assertTrue(self.app.reiniciar and self.app.sair)
+        self.assertIn("Reiniciando na versão nova", self.saida.getvalue())
+
+    def test_ja_na_versao_mais_nova_continua_aberto(self):
+        from src import atualizador
+        with mock.patch.object(atualizador, "versao_publicada", return_value="0.0.0-teste"):
+            self.app.atualizar()
+        self.assertFalse(self.app.reiniciar or self.app.sair)
+
+    def test_main_abre_a_versao_nova_com_os_mesmos_argumentos(self):
+        import main
+        with mock.patch("sys.argv", ["main.py", "--simular"]), \
+                mock.patch("subprocess.call", return_value=0) as chamada, \
+                mock.patch("signal.signal"):
+            with self.assertRaises(SystemExit) as saida:
+                main.reiniciar()
+        self.assertEqual(saida.exception.code, 0)
+        argumentos = chamada.call_args[0][0]
+        self.assertTrue(argumentos[1].endswith("main.py"))
+        self.assertEqual(argumentos[2:], ["--simular"])
