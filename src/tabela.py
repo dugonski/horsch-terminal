@@ -14,6 +14,7 @@ a desenha no fim da execução:
 A largura de cada coluna é a maior entre o título e os valores, então o cabeçalho
 nunca empurra as linhas.
 """
+from . import erros
 from .tela import BOM, FAIXA, FRACO, NORMAL, RUIM, SELO_FALHA, SELO_OK, VERDE
 
 # concluir() devolve esta linha quando copiou para a área de transferência; o app a
@@ -31,15 +32,17 @@ BARRA = "▌  "
 
 
 class Tabela:
-    def __init__(self, colunas, linhas=(), resumo=(), selos=(), avisos=()):
+    def __init__(self, colunas, linhas=(), resumo=(), selos=(), avisos=(), problemas=()):
         """colunas: [(título, "<" ou ">")], alinhamento à esquerda ou à direita.
         linhas: [(ok, [(texto, cor), ...])], com cor em CORES; ok=True põe a barra
         verde, False a vermelha.
         resumo: [(texto, ok)], ex.: [("5 encontrados", True), ("1 sem pedido", False)].
         selos: [(nome, texto, ok)], uma linha de selos acima da tabela (as buscas).
-        avisos: textos que aparecem em cinza acima da tabela."""
+        avisos: textos que aparecem em cinza acima da tabela.
+        problemas: erros.Problema mostrados em bloco acima de tudo (ex.: sem cotação)."""
         self.colunas, self.linhas = list(colunas), list(linhas)
         self.resumo, self.selos, self.avisos = list(resumo), list(selos), list(avisos)
+        self.problemas = list(problemas)
 
 
 def _cortar(texto, largura=LARGURA_MAXIMA):
@@ -49,7 +52,10 @@ def _cortar(texto, largura=LARGURA_MAXIMA):
 
 def desenhar(tabela, largura_da_tela):
     """Linhas da tela (listas de trechos): avisos, selos, cabeçalho e linhas."""
-    saida = [[(MARGEM + aviso, FRACO)] for aviso in tabela.avisos]
+    saida = []
+    for problema in tabela.problemas:
+        saida += erros.desenhar(problema, largura_da_tela) + [[]]
+    saida += [[(MARGEM + aviso, FRACO)] for aviso in tabela.avisos]
     if tabela.selos:
         saida += _selos(tabela.selos, largura_da_tela)
     if tabela.selos or tabela.avisos:
