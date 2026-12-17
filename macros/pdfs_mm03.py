@@ -4,6 +4,11 @@ COMANDO = "pdfs"
 TITULO = "PDFs MM03"
 DESCRICAO = "Abre no navegador o PDF de cada part number (MM03)"
 RESUMO = "PDF de cada part number (MM03)"  # texto curto do menu de comandos
+# /ajuda: o exemplo da lista de comandos, os jeitos de usar e o que sai.
+EXEMPLO = "/pdfs 60126038"
+USOS = (("/pdfs 60126038 60152681", "numa janela nova do SAP, fechada no fim"),
+        ("/pdfs C:\\lista.xlsx", "part numbers da coluna A"))
+SAIDAS = (("Navegador", "um PDF por part number"),)
 ROTULO = "part numbers"
 ROTULO_SINGULAR = "part number"
 SUCESSO = "PDF aberto"

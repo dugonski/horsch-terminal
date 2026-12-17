@@ -6,7 +6,7 @@ import os
 import re
 import time
 
-from . import planilha, registro, sap, tabela
+from . import erros as explicacoes, historico, planilha, registro, sap, tabela
 from .tela import BOM, DESTAQUE, FRACO, RUIM, TITULO
 
 
@@ -15,6 +15,12 @@ class Execucao:
         """Macros com LINHAS = True recebem uma linha da lista por item, na ordem,
         com repetidos e linhas vazias, e só a primeira coluna de cada linha."""
         return bool(getattr(self.ativa, "LINHAS", False))
+
+    def mostrar_problema(self, problema, linha_em_branco=True):
+        for linha in explicacoes.desenhar(problema, self.tela.largura):
+            self.tela.imprimir(*linha, cortar=True)
+        if linha_em_branco:
+            self.tela.imprimir()
 
     def carregar_planilha(self, texto):
         """Lê os itens da coluna A da primeira aba de um .xlsx. A linha 1 é tratada
@@ -28,8 +34,8 @@ class Execucao:
             if hasattr(self.ativa, "preencher_planilha") and not getattr(self.ativa, "PLANILHA_NOVA", False):
                 planilha.verificar_gravacao(caminho)
         except planilha.ErroPlanilha as erro:
-            self.tela.imprimir(("  × %s" % erro, RUIM))
-            self.tela.imprimir()
+            registro.erro("/%s: ao ler a planilha" % self.ativa.COMANDO, erro)
+            self.mostrar_problema(explicacoes.explicar(erro, "Não foi possível ler a planilha", caminho))
             return False
         itens = []
         for numero in sorted(linhas):
@@ -39,8 +45,10 @@ class Execucao:
             if valor:
                 itens.append((numero, valor))
         if not itens:
-            self.tela.imprimir(("  × Nenhum part number na coluna A da planilha.", RUIM))
-            self.tela.imprimir()
+            self.mostrar_problema(explicacoes.Problema(
+                "A planilha não tem nada para consultar",
+                "A coluna A da primeira aba de %s está vazia." % os.path.basename(caminho),
+                ["Coloque os itens na coluna A, um por linha, e rode de novo com `↑` + `Enter`"]))
             return False
         self.planilha = (caminho, itens, linhas.get(1, {}))
         self.itens = [pn for _, pn in itens]
@@ -59,8 +67,9 @@ class Execucao:
         if getattr(self.ativa, "TEXTO_LIVRE", False):
             # Cada linha é um item inteiro, com espaços (ex.: uma busca como "*cabo ext*").
             # A macro pode dividir a linha com dividir() (ex.: vários part numbers numa linha).
+            # " | " também separa: é como o histórico guarda uma lista de buscas numa linha.
             dividir = getattr(self.ativa, "dividir", lambda linha: [linha])
-            for linha in texto.splitlines():
+            for linha in re.split(r"[\r\n|]+", texto):
                 for item in dividir(linha.strip()) if linha.strip() else []:
                     if item not in self.itens:
                         self.itens.append(item)
@@ -87,10 +96,30 @@ class Execucao:
             self.sair = True
         return "esc" in teclas or "ctrl-c" in teclas
 
+    def lembrar_execucao(self, macro, linhas):
+        """Guarda no histórico o comando com a lista inteira (ou a planilha), para ↑ +
+        Enter rodar de novo a mesma consulta, mesmo quando a lista foi colada depois."""
+        if not hasattr(self, "historico"):
+            return
+        nome = "/" + macro.COMANDO
+        if self.planilha:
+            entrada = "%s %s" % (nome, self.planilha[0])
+        else:
+            separador = " | " if getattr(macro, "TEXTO_LIVRE", False) else " "
+            entrada = "%s %s" % (nome, separador.join(item for item in linhas if item))
+            # Nas macros por linha, as linhas vazias contam para o Ctrl+V sair alinhado:
+            # a lista exata fica guardada enquanto o app estiver aberto.
+            self.listas_do_historico[entrada] = list(linhas)
+        # O comando sozinho ("/precos", digitado antes de colar a lista) dá lugar a ele.
+        if self.historico and self.historico[-1].split(None, 1)[0].lower() == nome:
+            self.historico.pop()
+        historico.adicionar(self.historico, entrada)
+
     def executar_macro(self):
         macro, linhas = self.ativa, list(self.itens)
         while linhas and not linhas[-1]:
             linhas.pop()
+        self.lembrar_execucao(macro, linhas)
         itens = []  # cada item roda uma vez só, mesmo se aparecer em várias linhas
         for item in linhas:
             if item and item not in itens:
@@ -122,7 +151,7 @@ class Execucao:
                 sessao = macro.inicio(sessao) or sessao
             preparada = True
         except Exception as erro:
-            erro_geral = str(erro)
+            erro_geral = erro
             registro.erro("/%s: ao conectar ou preparar o SAP" % macro.COMANDO, erro)
 
         # Os itens ficam numa coluna de largura fixa, para o resultado sair alinhado.
@@ -165,7 +194,10 @@ class Execucao:
             except Exception as erro:
                 lote = None
                 registro.erro("/%s: consulta única falhou, seguindo um por vez" % macro.COMANDO, erro)
-                self.tela.imprimir(("  Consulta única indisponível (%s); consultando um por vez." % erro, FRACO))
+                self.tela.imprimir()
+                self.mostrar_problema(explicacoes.Problema(
+                    "A consulta única não funcionou: consultando um por vez",
+                    ["O resultado é o mesmo, só mais devagar.", "Detalhe: %s" % erro], nivel=explicacoes.AVISO))
             if lote is not None:
                 pendentes = []
                 for item in itens:
@@ -203,11 +235,15 @@ class Execucao:
                     aviso_do_fim = str(erro)
                     registro.erro("/%s: ao finalizar" % macro.COMANDO, erro)
 
+        # Problemas que aparecem em bloco depois do resultado.
+        problemas = []
         if aviso_do_fim:
-            self.tela.imprimir(("  × Ao finalizar: " + aviso_do_fim, RUIM))
+            problemas.append(explicacoes.Problema("O SAP não terminou como devia", aviso_do_fim,
+                                            [explicacoes.MANDAR_LOG], nivel=explicacoes.AVISO))
         # O que concluir() e preencher_planilha() devolvem: cada linha é um texto (sai em
         # destaque) ou uma lista de trechos (texto, cor).
         extras = []
+        planilha_falhou = False
         # Lista vinda de um .xlsx: preencher_planilha() grava os resultados no arquivo.
         if preparada and resultados and da_planilha and hasattr(macro, "preencher_planilha"):
             caminho, linhas_da_planilha, cabecalho = da_planilha
@@ -215,14 +251,18 @@ class Execucao:
                 extras += macro.preencher_planilha(caminho, linhas_da_planilha, cabecalho, resultados) or []
             except Exception as erro:
                 registro.erro("/%s: ao preencher a planilha" % macro.COMANDO, erro)
-                extras.append([("  × Ao preencher a planilha: %s" % erro, RUIM)])
+                planilha_falhou = True
+                problema = explicacoes.explicar(erro, "Não foi possível gravar a planilha", caminho)
+                problemas.append(problema)
         # concluir() recebe as linhas da lista e o que por_item devolveu para cada item.
-        elif preparada and resultados and hasattr(macro, "concluir"):
+        # Se a planilha não pôde ser gravada, o resultado vai ao menos para o Ctrl+V.
+        if preparada and resultados and hasattr(macro, "concluir") and (not da_planilha or planilha_falhou
+                                                                         or not hasattr(macro, "preencher_planilha")):
             try:
                 extras += macro.concluir(linhas, resultados) or []
             except Exception as erro:
                 registro.erro("/%s: ao concluir" % macro.COMANDO, erro)
-                extras.append([("  × Ao concluir: %s" % erro, RUIM)])
+                problemas.append(explicacoes.explicar(erro, "Não foi possível copiar o resultado"))
 
         resultado_em_tabela, copiado = None, False
         if com_tabela and (resultados or erros):
@@ -234,7 +274,7 @@ class Execucao:
                 resultado_em_tabela = macro.tabela(feitos_na_ordem, resultados, erros)
             except Exception as erro:
                 registro.erro("/%s: ao montar a tabela" % macro.COMANDO, erro)
-                self.tela.imprimir(("  × Ao montar a tabela: %s" % erro, RUIM))
+                problemas.append(explicacoes.explicar(erro, "Não foi possível montar a tabela"))
             if resultado_em_tabela is not None:
                 self.tela.imprimir()
                 for linha in tabela.desenhar(resultado_em_tabela, self.tela.largura):
@@ -247,7 +287,8 @@ class Execucao:
         registro.info("/%s terminou · %d ok · %d com falha%s", macro.COMANDO, feitos, len(falhas),
                       " · cancelado" if cancelado else (" · erro geral" if erro_geral is not None else ""))
         if erro_geral is not None:
-            self.tela.imprimir(("  × " + erro_geral, RUIM))
+            self.tela.imprimir()
+            self.mostrar_problema(explicacoes.explicar(erro_geral, "Não foi possível rodar o /%s" % macro.COMANDO), False)
         elif cancelado:
             self.tela.imprimir(("  Cancelado · %d concluídos de %d" % (feitos, total), FRACO))
         elif resultado_em_tabela is not None:
@@ -257,5 +298,8 @@ class Execucao:
             self.tela.imprimir(("  Concluído · %d de %d" % (feitos, total), BOM))
         else:
             self.tela.imprimir("  Concluído · ", ("%d com sucesso" % feitos, BOM), " · ", ("%d com falha" % len(falhas), RUIM))
+        for problema in problemas:
+            self.tela.imprimir()
+            self.mostrar_problema(problema, False)
         self.tela.imprimir()
         self.voltar_ao_comando()

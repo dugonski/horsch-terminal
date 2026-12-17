@@ -10,7 +10,7 @@ ainda são multiplicados pela taxa da empresa (FATORES).
 import unicodedata
 from decimal import ROUND_HALF_UP, Decimal
 
-from src import busca_material, cambio, sap as _sap
+from src import busca_material, cambio, erros as _erros, sap as _sap
 from src.formatos import data_iso, decimal, numero
 from src.sap import ErroSap
 from src.tabela import COPIADO, Tabela
@@ -24,6 +24,14 @@ ROTULO = "part numbers"
 ROTULO_SINGULAR = "part number"
 LINHAS = True  # uma linha colada = um item, para os preços voltarem alinhados
 CONTEXTO = "centro 8500"  # aparece no título, ao lado da quantidade
+# /ajuda: o exemplo da lista de comandos, os jeitos de usar e o que sai.
+EXEMPLO = "/precos 60126038"
+USOS = (("/precos 60126038 60152681", "vários part numbers de uma vez"),
+        ("/precos + Ctrl+V + Enter + Enter", "coluna copiada do Excel ou do Sheets"),
+        ("/precos C:\\lista.xlsx", "preenche a planilha (colunas B a F)"))
+SAIDAS = (("Ctrl+V", "part number · descrição · preço R$ · preço original · moeda"),
+          ("EUR", "valor × PTAX × 1,3 (taxa de importação)"),
+          ("Preço", "sempre 2 casas, mínimo 0,01"))
 
 CENTRO = "8500"
 # Depois da conversão pela PTAX, o preço nessas moedas é multiplicado pela taxa da
@@ -90,7 +98,7 @@ def por_lote(sap, materiais):
                                    else _sem_pedido(sap, material, textos.get(_chave(material))))
         except (cambio.ErroCambio, ErroSap) as erro:
             resultado[material] = ErroSap(str(erro))
-    Preco.ajustar_colunas([valor for valor in resultado.values() if isinstance(valor, (Preco, SemPedido))])
+    Preco.ajustar_colunas([valor for valor in resultado.values() if isinstance(valor, (Preco, SemPedido, SemCotacao))])
     return resultado
 
 
@@ -171,9 +179,12 @@ def _candidatos(grade, colunas, textos=None):
 def _mais_recente(candidatos):
     data, documento, _, preco, por, moeda, texto = max(candidatos)
     resultado = Preco(preco, por, moeda, documento, data, texto)
-    # Por enquanto, tudo sai em reais.
+    # Tudo sai em reais. Sem a cotação, o pedido aparece mesmo assim, sem o preço em reais.
     if resultado.moeda and resultado.moeda.upper() != cambio.REAL:
-        resultado.converter(cambio.cotacao(resultado.moeda, simular=_sap.SIMULAR))
+        try:
+            resultado.converter(cambio.cotacao(resultado.moeda, simular=_sap.SIMULAR))
+        except cambio.ErroCambio as erro:
+            return SemCotacao(resultado, erro)
     return resultado
 
 
@@ -196,6 +207,9 @@ def concluir(linhas, resultados):
         resultado = resultados.get(pn) if pn else None
         if isinstance(resultado, SemPedido):
             valores.append("%s\t%s" % (pn, resultado.texto))
+        elif isinstance(resultado, SemCotacao):  # sem o preço em reais, com o original
+            valores.append("\t".join((pn, resultado.texto, "", resultado.original_texto(com_moeda=False),
+                                      resultado.moeda_original)))
         elif resultado:
             valores.append("\t".join((pn, resultado.texto, resultado.unitario_texto(),
                                       resultado.original_texto(com_moeda=False), resultado.moeda_original)))
@@ -243,6 +257,10 @@ def preencher_planilha(caminho, linhas, cabecalho, resultados):
         if isinstance(resultado, SemPedido):
             if resultado.texto:
                 valores[linha] = {colunas["descricao"]: resultado.texto}
+        elif isinstance(resultado, SemCotacao):
+            valores[linha] = {colunas["descricao"]: resultado.texto,
+                              colunas["original"]: resultado.original,
+                              colunas["moeda_original"]: resultado.moeda_original}
         elif resultado:
             valores[linha] = {colunas["descricao"]: resultado.texto,
                               colunas["preco"]: resultado.unitario_arredondado,
@@ -255,13 +273,33 @@ def preencher_planilha(caminho, linhas, cabecalho, resultados):
     planilha.preencher(caminho, valores, estilos)
     com_preco = len([pn for _, pn in linhas if isinstance(resultados.get(pn), Preco)])
     if com_preco < len(linhas):
-        return ["Linhas sem pedido no centro %s ficaram sem preço na planilha." % CENTRO]
+        return ["Linhas sem pedido no centro %s ou sem cotação ficaram sem preço na planilha." % CENTRO]
     return []
 
 
 def _sem_acento(texto):
     texto = unicodedata.normalize("NFKD", texto.strip().lower())
     return "".join(letra for letra in texto if not unicodedata.combining(letra))
+
+
+class SemCotacao:
+    """Pedido em outra moeda sem a cotação do dia (sem internet, Banco Central fora do
+    ar). Conta como falha, mas segue com o texto breve e o preço original."""
+    falhou = True
+
+    def __init__(self, preco, erro):
+        self.preco, self.erro = preco, erro
+        self.texto, self.data, self.moeda_original = preco.texto, preco.data, preco.moeda
+        self.original = preco.original
+
+    def original_texto(self, com_moeda=True):
+        return self.preco.original_texto(com_moeda)
+
+    def trechos(self):
+        return [(self.texto + "  ", FRACO), ("sem cotação do %s (%s)" % (self.moeda_original, self.erro), RUIM)]
+
+    def __str__(self):
+        return "  ".join(texto for texto, _ in self.trechos())
 
 
 class SemPedido:
@@ -395,7 +433,8 @@ def _localizar_colunas(disponiveis):
 
 def tabela(itens, resultados, erros):
     """Uma linha por part number: descrição, preço unitário em reais e data do pedido."""
-    linhas, contagem = [], {"ok": 0, "sem": 0, "erro": 0}
+    linhas, contagem = [], {"ok": 0, "sem": 0, "cotacao": 0, "erro": 0}
+    sem_cotacao = {}  # moeda: quantos ficaram sem preço
     for pn in itens:
         resultado = resultados.get(pn)
         if isinstance(resultado, Preco):
@@ -403,6 +442,11 @@ def tabela(itens, resultados, erros):
             linhas.append((True, [(pn, "forte"), (resultado.texto, "normal"), (resultado.original_texto(), "fraco"),
                                   ("R$ " + resultado.unitario_texto(), "forte"),
                                   (".".join(reversed(resultado.data.split("-"))), "fraco")]))
+        elif isinstance(resultado, SemCotacao):
+            contagem["cotacao"] += 1
+            sem_cotacao[resultado.moeda_original] = sem_cotacao.get(resultado.moeda_original, 0) + 1
+            linhas.append((False, [(pn, "forte"), (resultado.texto, "normal"), (resultado.original_texto(), "fraco"),
+                                   ("sem cotação", "ruim"), (".".join(reversed(resultado.data.split("-"))), "fraco")]))
         elif isinstance(resultado, SemPedido):
             contagem["sem"] += 1
             linhas.append((False, [(pn, "forte"), (resultado.texto, "normal"), ("", "fraco"), ("sem pedido", "ruim"), ("-", "fraco")]))
@@ -412,10 +456,13 @@ def tabela(itens, resultados, erros):
     resumo = [("%d %s" % (contagem["ok"], "encontrado" if contagem["ok"] == 1 else "encontrados"), True)]
     if contagem["sem"]:
         resumo.append(("%d sem pedido" % contagem["sem"], False))
+    if contagem["cotacao"]:
+        resumo.append(("%d sem cotação" % contagem["cotacao"], False))
     if contagem["erro"]:
         resumo.append(("%d com erro" % contagem["erro"], False))
     colunas = (("PART NUMBER", "<"), ("DESCRIÇÃO", "<"), ("PREÇO ORIGINAL", ">"), ("PREÇO UN.", ">"), ("ÚLT. PEDIDO", "<"))
-    return Tabela(colunas, linhas, resumo, avisos=_avisos_de_conversao(resultados.values()))
+    problemas = [_erros.sem_cotacao(moeda, quantidade) for moeda, quantidade in sorted(sem_cotacao.items())]
+    return Tabela(colunas, linhas, resumo, avisos=_avisos_de_conversao(resultados.values()), problemas=problemas)
 
 
 def _avisos_de_conversao(resultados):

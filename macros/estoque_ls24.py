@@ -33,11 +33,19 @@ from src.tabela import COPIADO, Tabela
 COMANDO = "estoque"
 TITULO = "Estoque"
 DESCRICAO = "Estoque disponível por part number ou pelo texto breve (ex.: *dt(2)*)"
-RESUMO = "Estoque por part number ou texto breve (LX02/LS24)"  # texto curto do menu de comandos
+RESUMO = "Estoque por part number ou texto breve"  # texto curto do menu de comandos
 ROTULO = "itens"
 ROTULO_SINGULAR = "item"
 TEXTO_LIVRE = True  # a busca vai inteira, mesmo com espaços
 CONTEXTO = "depósito 850  ·  centro 8500"  # aparece no título, ao lado da quantidade
+# /ajuda: o exemplo da lista de comandos, os jeitos de usar e o que sai.
+EXEMPLO = "/estoque cabo ext"
+USOS = (("/estoque 60126038 60126040", "até 10: LS24 · mais de 10: LX02"),
+        ("/estoque cabo ext", "texto breve: vira *cabo*ext*"),
+        ("/estoque + Ctrl+V + Enter + Enter", "pode misturar part numbers e nomes"),
+        ("/estoque C:\\buscas.xlsx", 'grava "buscas - estoque.xlsx"'))
+SAIDAS = (("Ctrl+V", "part number · descrição · quantidade (sem estoque = 0)"),
+          ("PERDA", "posições PERDA não contam"))
 # Na planilha de entrada, a linha 1 só é cabeçalho se for um destes títulos (uma busca
 # como "cabo ext" não tem números e não pode ser confundida com cabeçalho).
 CABECALHOS = ("busca", "buscas", "pesquisa", "texto", "texto breve", "descricao", "descrição", "material", "materiais",

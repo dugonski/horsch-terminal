@@ -56,7 +56,8 @@ Acessibilidade e Scripting > Scripting.
 1. Abra o SAP e faça login (ou use [`/login`](#login-automático-login)).
 2. No terminal, digite `/` para abrir o menu de comandos, separado em **SAP** (as
    macros) e **APP** (o próprio app). As setas escolhem, Tab completa, Enter executa
-   e Esc fecha. O `/ajuda` mostra a descrição completa de cada comando.
+   e Esc fecha. O `/ajuda` lista todos os comandos com um exemplo de cada, e
+   `/ajuda precos` (ou outro comando) mostra os jeitos de usar e o que sai dele.
 3. Nas macros que recebem uma lista, cole os itens (um por linha, ou separados por
    espaço, vírgula ou ponto e vírgula), tecle Enter e depois Enter de novo com a
    linha vazia. Também dá para passar a lista junto do comando: `/pdfs 60103019 60217124`.
@@ -74,7 +75,9 @@ Acessibilidade e Scripting > Scripting.
 Outras teclas:
 
 - **Esc** cancela a lista que está sendo digitada, ou interrompe uma macro entre um item e outro.
-- **Seta para cima/baixo**, com a caixa vazia, percorre os comandos anteriores.
+- **Seta para cima/baixo**, com a caixa vazia, percorre os comandos anteriores. Depois de
+  uma macro, **↑ + Enter** roda de novo com a mesma lista (ou a mesma planilha), mesmo que
+  ela tenha sido colada; nas buscas por texto, os itens aparecem separados por ` | `.
 - **Ctrl+C** fecha o app.
 
 Para testar sem SAP, abra com `python main.py --simular`.
@@ -93,7 +96,7 @@ Para testar sem SAP, abra com `python main.py --simular`.
 | `/customizar`  | Muda o estilo da logo: `/customizar fill` ou `/customizar hollow` |
 | `/log`         | Abre o registro do app, para mandar quando algo der errado |
 | `/diagnostico` | Testa a conexão com o SAP passo a passo |
-| `/ajuda`       | Mostra os comandos |
+| `/ajuda`       | Lista os comandos; `/ajuda <comando>` mostra exemplos e o que sai |
 | `/limpar`      | Limpa a tela |
 | `/sair`        | Fecha o app |
 
@@ -353,6 +356,20 @@ e por isso sobrevivem às atualizações:
 
 ## Problemas comuns
 
+Quando algo dá errado, o app mostra um bloco **vermelho** (não concluiu) ou **amarelo**
+(concluiu, mas com um porém) com o que aconteceu, a causa e o que fazer:
+
+     ✕  SAP não encontrado
+        O SAP Logon não está aberto, ou está aberto sem nenhuma sessão logada.
+
+        → Abra o SAP e faça login, ou digite /login
+        → Depois, ↑ + Enter roda o mesmo comando de novo
+        → Ainda não funciona? /diagnostico mostra em que passo falha
+
+Se a planilha `.xlsx` não puder ser salva (aberta no Excel), o resultado vai mesmo
+assim para o Ctrl+V. Se a cotação do euro não vier, só os part numbers em EUR ficam
+sem preço ("sem cotação"); os outros saem normalmente.
+
 | Situação | O que fazer |
 |----------|-------------|
 | "SAP não encontrado" | Abra o SAP e faça login (ou use `/login`). Se continuar, rode `/diagnostico` e veja em que passo falha. |
@@ -374,6 +391,8 @@ e por isso sobrevivem às atualizações:
 | `src/execucao.py` | Lista de itens, leitura do `.xlsx` de entrada e execução das macros |
 | `src/tela.py` | Desenho da tela e leitura do teclado |
 | `src/tabela.py` | Tabela de resultados no fim das macros |
+| `src/ajuda.py` | O `/ajuda` e a página de cada comando |
+| `src/erros.py` | Blocos de erro e aviso com causa e o que fazer |
 | `src/sap.py` | Conexão com o SAP GUI Scripting, login, leitura de grades ALV e listas |
 | `src/simulacao.py` | SAP de mentira usado com `--simular` |
 | `src/planilha.py` | Leitura e preenchimento de `.xlsx` sem bibliotecas externas |
@@ -445,6 +464,9 @@ O que a macro pode definir, além de `por_item`:
 | `concluir(linhas, resultados)` | Roda no fim (ex.: copiar resultados para o Ctrl+V). Devolva `[COPIADO]` (de `src.tabela`) para o resumo mostrar "Copiado para o Ctrl+V". |
 | `tabela(itens, resultados, erros)` | Devolve uma `Tabela` (`src/tabela.py`): colunas, linhas com barra verde ou vermelha, resumo e selos. Sem ela, o app mostra uma linha por item. |
 | `CONTEXTO = "..."` | Texto cinza no título, depois da quantidade de itens (ex.: `centro 8500`). |
+| `EXEMPLO = "..."` | Exemplo da macro na lista do `/ajuda` (ex.: `/precos 60126038`). |
+| `USOS = ((exemplo, nota), ...)` | Seção "Como usar" do `/ajuda <comando>`. |
+| `SAIDAS = ((nome, texto), ...)` | Seção "O que sai" do `/ajuda <comando>` (ex.: as colunas do Ctrl+V). |
 | `preencher_planilha(...)` | Grava os resultados quando a lista veio de um `.xlsx`. |
 | `LINHAS = True` | Recebe a lista linha a linha, com repetidos e linhas vazias. |
 | `TEXTO_LIVRE = True` | Cada linha é um item inteiro, mesmo com espaços. |

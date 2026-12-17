@@ -7,15 +7,22 @@ import re
 import struct
 import time
 
-from . import atalho, atualizador, cofre, credenciais, historico, logo, planilha, preferencias, registro, sap
+from . import ajuda, atalho, atualizador, cofre, credenciais, erros, historico, logo, planilha, preferencias, registro, sap
 from .execucao import Execucao
 from .tela import APAGADO, BOM, DESTAQUE, FRACO, FUNDO_DA_SELECAO, RUIM, SELO, TITULO, Teclado, Tela
 
 
 class Comando:
-    def __init__(self, nome, descricao, macro=None, resumo=None):
+    def __init__(self, nome, descricao, macro=None, resumo=None, exemplo="", usos=(), saidas=()):
         self.nome, self.descricao, self.macro = nome, descricao, macro
-        self.resumo = resumo or descricao  # texto curto do menu; o /ajuda mostra a descrição inteira
+        self.resumo = resumo or descricao  # texto curto do menu e do /ajuda; a página do comando mostra a descrição
+        # /ajuda: exemplo na lista de comandos; usos [(exemplo, nota)] e saídas [(nome, texto)] na página dele.
+        self.exemplo, self.usos, self.saidas = exemplo, tuple(usos), tuple(saidas)
+
+    @classmethod
+    def da_macro(cls, macro):
+        return cls(macro.COMANDO, macro.DESCRICAO, macro, getattr(macro, "RESUMO", None),
+                   getattr(macro, "EXEMPLO", ""), getattr(macro, "USOS", ()), getattr(macro, "SAIDAS", ()))
 
     @property
     def grupo(self):
@@ -51,23 +58,33 @@ class App(Execucao):
         self.bits = struct.calcsize("P") * 8  # só para o /diagnostico
         self.versao_numero, self.raiz = versao, raiz
         self.tela = Tela(icone=atalho.caminho_do_icone(raiz))
-        self.comandos = [Comando(m.COMANDO, m.DESCRICAO, m, getattr(m, "RESUMO", None))
-                         for m in carregar_macros(os.path.join(raiz, "macros"))]
+        self.comandos = [Comando.da_macro(m) for m in carregar_macros(os.path.join(raiz, "macros"))]
         self.comandos += [
-            Comando("login", "Abre o SAP e faz login (--senha guarda a senha no Windows · --esquecer apaga)",
-                    resumo="Entra no SAP (--senha guarda a senha · --esquecer apaga)"),
-            Comando("atalho", "Cria o atalho com o ícone da HORSCH na Área de Trabalho e no Menu Iniciar",
-                    resumo="Atalho com ícone na Área de Trabalho"),
-            Comando("customizar", "Muda o estilo da logo: /customizar fill ou /customizar hollow",
-                    resumo="Estilo da logo (fill ou hollow)"),
-            Comando("atualizar", "Instala a versão mais nova (--dev: versão em teste · --main: volta à publicada)",
-                    resumo="Instala a versão mais nova"),
-            Comando("ajuda", "Mostra os comandos disponíveis", resumo="Lista os comandos com a descrição completa"),
+            Comando("login", "Abre o SAP e faz login com as credenciais salvas",
+                    resumo="Abre o SAP e faz login", exemplo="/login --senha",
+                    usos=(("/login", "usa o sap.ini e a senha guardada no Windows"),
+                          ("/login --senha", "guarda a senha no Gerenciador de Credenciais"),
+                          ("/login --esquecer", "apaga a senha guardada")),
+                    saidas=(("Senha", "nunca aparece na tela, no histórico ou no log"),)),
+            Comando("atualizar", "Instala a versão mais nova do GitHub",
+                    resumo="Instala a versão mais nova", exemplo="/atualizar --dev",
+                    usos=(("/atualizar", "a versão publicada, se for mais nova"),
+                          ("/atualizar --dev", "a versão em teste"),
+                          ("/atualizar --main", "volta para a versão publicada")),
+                    saidas=(("Backup", "os arquivos antigos ficam em .horsch-terminal\\backup"),)),
+            Comando("diagnostico", "Testa a conexão com o SAP passo a passo", resumo="Testa a conexão com o SAP"),
             Comando("log", "Abre o registro do app (para mandar quando algo der errado)",
                     resumo="Abre o registro do app"),
-            Comando("diagnostico", "Testa a conexão com o SAP passo a passo", resumo="Testa a conexão com o SAP"),
+            Comando("atalho", "Cria o atalho com o ícone da HORSCH na Área de Trabalho e no Menu Iniciar",
+                    resumo="Atalho com o ícone na Área de Trabalho"),
+            Comando("customizar", "Muda o estilo da logo", resumo="Estilo da logo", exemplo="/customizar hollow",
+                    usos=(("/customizar fill", "retângulo vermelho preenchido, letras brancas"),
+                          ("/customizar hollow", "só o contorno das letras em vermelho"))),
+            Comando("ajuda", "Mostra os comandos, ou os exemplos de um deles", resumo="Comandos e exemplos",
+                    exemplo="/ajuda precos",
+                    usos=(("/ajuda", "todos os comandos"), ("/ajuda precos", "como usar e o que sai do /precos"))),
             Comando("limpar", "Limpa a tela"),
-            Comando("sair", "Fecha o app"),
+            Comando("sair", "Fecha o app", exemplo="Ctrl+C"),
         ]
         self.coluna = max(len(c.nome) for c in self.comandos)
 
@@ -78,6 +95,7 @@ class App(Execucao):
         self.escolhida = 0      # sugestão destacada
         self.historico = historico.ler()
         self.pos_historico = None  # posição ao navegar com as setas; None = digitando
+        self.listas_do_historico = {}  # comando do histórico: a lista exata, com linhas vazias
         self.rascunho = ""         # o que estava digitado antes de navegar
         self.ativa = None       # macro recebendo a lista
         self.itens = []
@@ -336,16 +354,14 @@ class App(Execucao):
                 else:
                     self.voltar_ao_comando()
                 return
-            if len(partes) > 1:
+            if linha in self.listas_do_historico:  # ↑ + Enter: a mesma lista de antes
+                self.itens = list(self.listas_do_historico[linha])
+            elif len(partes) > 1:
                 self.adicionar_itens(partes[1])
             # Não executa já: o laço confere antes se não é o começo de uma colagem.
             self.decidir_execucao = bool(self.itens)
         elif nome == "ajuda":
-            for c in self.comandos:
-                self.tela.imprimir(("  /" + c.nome.ljust(self.coluna), DESTAQUE), "  " + c.descricao)
-            self.tela.imprimir()
-            self.tela.imprimir(("  Dica: a lista pode ir junto do comando, ex.: /pdfs 12345 67890", FRACO))
-            self.tela.imprimir()
+            self.mostrar_ajuda(partes[1] if len(partes) > 1 else "")
         elif nome == "login":
             self.fazer_login(partes[1] if len(partes) > 1 else "")
         elif nome == "atalho":
@@ -363,6 +379,22 @@ class App(Execucao):
             self.imprimir_faixa()
         elif nome == "sair":
             self.sair = True
+
+    def mostrar_ajuda(self, sobre=""):
+        """/ajuda: todos os comandos. /ajuda precos: a página do /precos."""
+        sobre = sobre.strip().lstrip("/").lower()
+        if not sobre:
+            linhas = ajuda.geral(self.comandos, GRUPOS, self.versao, self.tela.largura)
+        else:
+            comando = next((c for c in self.comandos if c.nome == sobre), None)
+            if comando is None:
+                self.tela.imprimir(("  Comando desconhecido: /" + sobre, RUIM), (" · /ajuda mostra a lista", FRACO))
+                self.tela.imprimir()
+                return
+            linhas = ajuda.pagina(comando, self.tela.largura)
+        for linha in linhas:
+            self.tela.imprimir(*linha, cortar=True)
+        self.tela.imprimir()
 
     def abrir_log(self):
         if not os.path.isfile(registro.ARQUIVO):
@@ -418,8 +450,7 @@ class App(Execucao):
             trocados, lancador_mudou = atualizador.instalar(self.raiz, self.versao_numero, ramo)
         except atualizador.ErroAtualizacao as erro:
             registro.erro("/atualizar", erro)
-            self.tela.imprimir(("  × %s" % erro, RUIM))
-            self.tela.imprimir()
+            self.mostrar_problema(erros.explicar(erro, "Não foi possível atualizar"))
             return
         if not trocados:
             self.tela.imprimir(("  √ ", BOM), "Você já está com a versão %s" % nome, ("  v" + self.versao_numero, FRACO))
@@ -528,10 +559,10 @@ class App(Execucao):
             self.tela.imprimir(("  √ ", BOM), resultado)
         except Exception as erro:
             registro.erro("/login", erro)
-            self.tela.imprimir(("  × %s" % erro, RUIM))
-            if origem == "guardada":
-                self.tela.imprimir(("  Se a senha do SAP mudou, guarde a nova com /login --senha.", FRACO))
-            self.tela.imprimir()
+            problema = erros.explicar(erro, "Não foi possível entrar no SAP")
+            if origem == "guardada" and erros.MANDAR_LOG in problema.passos:
+                problema.passos.insert(0, "Se a senha do SAP mudou, guarde a nova com `/login --senha`")
+            self.mostrar_problema(problema)
             return
         if origem == "arquivo":
             self.tela.imprimir(("  A senha está em texto puro no sap.ini. Guarde no Windows com /login --senha", FRACO),
