@@ -7,7 +7,7 @@ import re
 import struct
 import time
 
-from . import ajuda, atalho, atualizador, cofre, credenciais, historico, logo, planilha, preferencias, registro, sap
+from . import ajuda, atalho, atualizador, cofre, credenciais, erros, historico, logo, planilha, preferencias, registro, sap
 from .execucao import Execucao
 from .tela import APAGADO, BOM, DESTAQUE, FRACO, FUNDO_DA_SELECAO, RUIM, SELO, TITULO, Teclado, Tela
 
@@ -95,6 +95,7 @@ class App(Execucao):
         self.escolhida = 0      # sugestão destacada
         self.historico = historico.ler()
         self.pos_historico = None  # posição ao navegar com as setas; None = digitando
+        self.listas_do_historico = {}  # comando do histórico: a lista exata, com linhas vazias
         self.rascunho = ""         # o que estava digitado antes de navegar
         self.ativa = None       # macro recebendo a lista
         self.itens = []
@@ -353,7 +354,9 @@ class App(Execucao):
                 else:
                     self.voltar_ao_comando()
                 return
-            if len(partes) > 1:
+            if linha in self.listas_do_historico:  # ↑ + Enter: a mesma lista de antes
+                self.itens = list(self.listas_do_historico[linha])
+            elif len(partes) > 1:
                 self.adicionar_itens(partes[1])
             # Não executa já: o laço confere antes se não é o começo de uma colagem.
             self.decidir_execucao = bool(self.itens)
@@ -447,8 +450,7 @@ class App(Execucao):
             trocados, lancador_mudou = atualizador.instalar(self.raiz, self.versao_numero, ramo)
         except atualizador.ErroAtualizacao as erro:
             registro.erro("/atualizar", erro)
-            self.tela.imprimir(("  × %s" % erro, RUIM))
-            self.tela.imprimir()
+            self.mostrar_problema(erros.explicar(erro, "Não foi possível atualizar"))
             return
         if not trocados:
             self.tela.imprimir(("  √ ", BOM), "Você já está com a versão %s" % nome, ("  v" + self.versao_numero, FRACO))
@@ -557,10 +559,10 @@ class App(Execucao):
             self.tela.imprimir(("  √ ", BOM), resultado)
         except Exception as erro:
             registro.erro("/login", erro)
-            self.tela.imprimir(("  × %s" % erro, RUIM))
-            if origem == "guardada":
-                self.tela.imprimir(("  Se a senha do SAP mudou, guarde a nova com /login --senha.", FRACO))
-            self.tela.imprimir()
+            problema = erros.explicar(erro, "Não foi possível entrar no SAP")
+            if origem == "guardada" and erros.MANDAR_LOG in problema.passos:
+                problema.passos.insert(0, "Se a senha do SAP mudou, guarde a nova com `/login --senha`")
+            self.mostrar_problema(problema)
             return
         if origem == "arquivo":
             self.tela.imprimir(("  A senha está em texto puro no sap.ini. Guarde no Windows com /login --senha", FRACO),

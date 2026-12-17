@@ -75,7 +75,9 @@ Acessibilidade e Scripting > Scripting.
 Outras teclas:
 
 - **Esc** cancela a lista que está sendo digitada, ou interrompe uma macro entre um item e outro.
-- **Seta para cima/baixo**, com a caixa vazia, percorre os comandos anteriores.
+- **Seta para cima/baixo**, com a caixa vazia, percorre os comandos anteriores. Depois de
+  uma macro, **↑ + Enter** roda de novo com a mesma lista (ou a mesma planilha), mesmo que
+  ela tenha sido colada; nas buscas por texto, os itens aparecem separados por ` | `.
 - **Ctrl+C** fecha o app.
 
 Para testar sem SAP, abra com `python main.py --simular`.
@@ -354,6 +356,20 @@ e por isso sobrevivem às atualizações:
 
 ## Problemas comuns
 
+Quando algo dá errado, o app mostra um bloco **vermelho** (não concluiu) ou **amarelo**
+(concluiu, mas com um porém) com o que aconteceu, a causa e o que fazer:
+
+     ✕  SAP não encontrado
+        O SAP Logon não está aberto, ou está aberto sem nenhuma sessão logada.
+
+        → Abra o SAP e faça login, ou digite /login
+        → Depois, ↑ + Enter roda o mesmo comando de novo
+        → Ainda não funciona? /diagnostico mostra em que passo falha
+
+Se a planilha `.xlsx` não puder ser salva (aberta no Excel), o resultado vai mesmo
+assim para o Ctrl+V. Se a cotação do euro não vier, só os part numbers em EUR ficam
+sem preço ("sem cotação"); os outros saem normalmente.
+
 | Situação | O que fazer |
 |----------|-------------|
 | "SAP não encontrado" | Abra o SAP e faça login (ou use `/login`). Se continuar, rode `/diagnostico` e veja em que passo falha. |
@@ -376,6 +392,7 @@ e por isso sobrevivem às atualizações:
 | `src/tela.py` | Desenho da tela e leitura do teclado |
 | `src/tabela.py` | Tabela de resultados no fim das macros |
 | `src/ajuda.py` | O `/ajuda` e a página de cada comando |
+| `src/erros.py` | Blocos de erro e aviso com causa e o que fazer |
 | `src/sap.py` | Conexão com o SAP GUI Scripting, login, leitura de grades ALV e listas |
 | `src/simulacao.py` | SAP de mentira usado com `--simular` |
 | `src/planilha.py` | Leitura e preenchimento de `.xlsx` sem bibliotecas externas |
