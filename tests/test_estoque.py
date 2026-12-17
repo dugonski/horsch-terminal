@@ -96,6 +96,14 @@ class TestEstoquePorPn(unittest.TestCase):
         self.assertEqual(estoque.por_lote(SessaoGravando(), pns), {})  # seguem um por um
         self.assertEqual(len(estoque.por_lote(SessaoGravando(), pns + ["60000000"])), 11)  # mais de 10: LX02
 
+    def test_descricao_do_cabecalho_da_ls24(self):
+        linhas = ["Nº depósito           850      Horsch do Brasil Prod.",
+                  "Material              60149998 Chicote DT04 IN-Relé quatro DT06 OUT", "Centro                8500"]
+        self.assertEqual(estoque.texto_do_cabecalho(linhas, "60149998"), "Chicote DT04 IN-Relé quatro DT06 OUT")
+        self.assertEqual(estoque.texto_do_cabecalho(linhas, "60126038"), "")  # outro material
+        resultado = estoque.por_item(SessaoGravando(), "60000000")  # sem estoque, mas com descrição
+        self.assertEqual(resultado.quantidade_texto, "0")
+
     def test_um_por_um_na_ls24(self):
         resultado = estoque.por_item(SessaoGravando(), "60126040")
         self.assertEqual((resultado.metodo, resultado.item.quantidade), ("LS24", 12))

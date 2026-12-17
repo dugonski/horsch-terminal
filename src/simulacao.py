@@ -171,7 +171,9 @@ class SessaoSimulada:
         if self._tela != "estoque":
             return []
         cabecalho = ["Nº depósito           850      Horsch do Brasil Prod.",
-                     "Material              %s" % self._material_ls24, "Centro                8500", "",
+                     "Material              %-8s %s" % (self._material_ls24, {
+                         material: texto for texto, _, material in self.CATALOGO}.get(self._material_ls24, "")),
+                     "Centro                8500", "",
                      "Estoques para o material",
                      "Tp. PosDepósit  QE EE BE BS      Estoque total Estoque disponível UMB Data EM",
                      "Dep. Lote       NL IA EA SA      Estoq.a armaz.  Estoq.a retirar Nºcertific"]

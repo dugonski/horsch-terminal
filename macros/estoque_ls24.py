@@ -124,16 +124,9 @@ def por_item(sap, busca):
     if eh_pn(busca):  # até 10 part numbers, ou quando a LX02 não deu: um por um na LS24
         inicio = time.monotonic()
         andamento("Estoque de %s na LS24..." % busca)
-        quantidade, unidade = _estoque(sap, busca)
-        # A LS24 não mostra o texto breve: ele vem da MM03, só para quem tem estoque.
-        texto = ""
-        if quantidade:
-            andamento("Descrição de %s na MM03..." % busca)
-            try:
-                texto = busca_material.texto_da_mm03(sap, busca)
-            except ErroSap:
-                pass  # sem descrição, mas o estoque continua valendo
-        item = Item(busca, texto, quantidade, unidade) if quantidade else None
+        quantidade, unidade, texto = _estoque(sap, busca)
+        # Sem estoque, o item fica com quantidade 0 só para levar a descrição.
+        item = Item(busca, texto, quantidade, unidade) if quantidade or texto else None
         return EstoquePn(busca, item, "LS24", time.monotonic() - inicio)
     padrao = busca_material.padrao_de(busca)
     inicio = time.monotonic()
@@ -163,7 +156,7 @@ def por_item(sap, busca):
             break
         andamento("Estoque %d/%d · %s" % (posicao, len(materiais), material))
         try:
-            quantidade, unidade = _estoque(sap, material)
+            quantidade, unidade, _ = _estoque(sap, material)
             itens.append(Item(material, texto, quantidade, unidade))
         except ErroSap as erro:
             itens.append(Item(material, texto, None, "", str(erro)))
@@ -198,7 +191,17 @@ def _estoque(sap, material):
     if sap.existe(CAMPO_MATERIAL):  # continuou na tela inicial: o SAP recusou o material
         _, texto = sap.status()
         raise ErroSap(texto or "a LS24 não abriu a lista de estoque")
-    return somar_estoque(sap.linhas_da_lista("wnd[0]/usr"))
+    linhas = sap.linhas_da_lista("wnd[0]/usr")
+    return somar_estoque(linhas) + (texto_do_cabecalho(linhas, material),)
+
+
+def texto_do_cabecalho(linhas, material):
+    """Texto breve do cabeçalho da LS24: "Material   60149998 Chicote DT04 IN-Relé"."""
+    for linha in linhas:
+        partes = linha.split(None, 2)
+        if len(partes) == 3 and _sem_acento(partes[0]) == "material" and _chave(partes[1]) == _chave(material):
+            return " ".join(partes[2].split())
+    return ""
 
 
 COLUNA_DA_LS24 = "estoque disponivel"

@@ -194,8 +194,8 @@ pode misturar os dois (cole uma coluna do Excel, um por linha).
 
 Um item só com números (ex.: `60126038`) é um part number.
 
-- **Até 10 part numbers**: um por um na **LS24**. Como a LS24 não mostra o texto breve,
-  a descrição dos que têm estoque vem da MM03.
+- **Até 10 part numbers**: um por um na **LS24**. A descrição vem do cabeçalho da
+  própria LS24, inclusive dos que não têm estoque.
 - **Mais de 10**: todos **numa consulta só da LX02**. A tela da LX02 não tem campo de
   material, então ela traz o depósito inteiro e o app fica só com as linhas dos part
   numbers da lista.
