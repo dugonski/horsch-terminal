@@ -10,7 +10,7 @@ ainda são multiplicados pela taxa da empresa (FATORES).
 import unicodedata
 from decimal import ROUND_HALF_UP, Decimal
 
-from src import cambio, sap as _sap
+from src import busca_material, cambio, sap as _sap
 from src.formatos import data_iso, decimal, numero
 from src.sap import ErroSap
 from src.tabela import COPIADO, Tabela
@@ -119,10 +119,7 @@ def por_item(sap, material):
 
 
 SEM_PEDIDO = "Nenhum pedido encontrado"
-CAMPO_MATERIAL_MM03 = "wnd[0]/usr/ctxtRMMG1-MATNR"
-# Texto breve na aba Dados básicos 1 da MM03; se o caminho mudar, é procurado pelo nome.
-CAMPO_TEXTO_MM03 = ("wnd[0]/usr/tabsTABSPR1/tabpSP01/ssubTABFRA1:SAPLMGMM:2004/"
-                    "subSUB1:SAPLMGD1:1002/txtMAKT-MAKTX")
+
 
 
 def _sem_pedido(sap, material, texto=None):
@@ -130,26 +127,8 @@ def _sem_pedido(sap, material, texto=None):
     outros centros ou sem preço) ou, se ela não mostrou nada, da MM03. Material que
     não existe falha com a mensagem do SAP."""
     if texto is None:
-        texto = _texto_da_mm03(sap, material)
+        texto = busca_material.texto_da_mm03(sap, material)
     return SemPedido(material, texto)
-
-
-def _texto_da_mm03(sap, material):
-    sap.texto("wnd[0]/tbar[0]/okcd", "/nmm03")
-    sap.tecla("wnd[0]", 0)
-    sap.texto(CAMPO_MATERIAL_MM03, material)
-    sap.tecla("wnd[0]", 0)
-    sap.conferir_status()  # material que não existe
-    if sap.existe("wnd[1]"):  # seleção de visões: confirma as que já vêm marcadas
-        sap.tecla("wnd[1]", 0)
-        sap.conferir_status()
-    try:
-        return str(sap.ler(CAMPO_TEXTO_MM03) or "")
-    except ErroSap:
-        try:
-            return sap.ler_por_nome("MAKT-MAKTX")
-        except ErroSap:
-            return ""  # sem descrição, mas o part number continua na lista
 
 
 def _preencher_centro(sap):

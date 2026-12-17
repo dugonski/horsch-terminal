@@ -192,15 +192,19 @@ pode misturar os dois (cole uma coluna do Excel, um por linha).
 
 ### Por part number
 
-Um item só com números (ex.: `60126038`) é um part number. Todos os part numbers da
-lista vão **numa consulta só da LX02**. A tela da LX02 não tem campo de material, então
-ela traz o depósito inteiro e o app fica só com as linhas dos part numbers da lista:
+Um item só com números (ex.: `60126038`) é um part number.
+
+- **Até 10 part numbers**: um por um na **LS24**. Como a LS24 não mostra o texto breve,
+  a descrição dos que têm estoque vem da MM03.
+- **Mais de 10**: todos **numa consulta só da LX02**. A tela da LX02 não tem campo de
+  material, então ela traz o depósito inteiro e o app fica só com as linhas dos part
+  numbers da lista.
 
         PART NUMBER   DESCRIÇÃO              DISPONÍVEL   BUSCA
      ▌  60126038      CABO EXT. DT(2) 1000        4 PEÇ   60126038
      ▌  60000000                            sem estoque   60000000
 
-- O estoque é somado por material; posições **PERDA** não contam.
+- O estoque é somado por material; na LX02, posições **PERDA** não contam.
 - O Ctrl+V traz part number, texto breve e quantidade, na ordem da lista, **inclusive
   os sem estoque** (quantidade 0).
 - Se a LX02 falhar, o app avisa e consulta um por um na LS24.

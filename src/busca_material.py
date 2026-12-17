@@ -114,3 +114,29 @@ def ler_resultado_da_busca(linhas):
         vistos.add(codigo)
         achados.append((codigo, " ".join(valores["texto"].split())))
     return achados
+
+
+CAMPO_MATERIAL_MM03 = "wnd[0]/usr/ctxtRMMG1-MATNR"
+# Texto breve na aba Dados básicos 1 da MM03; se o caminho mudar, é procurado pelo nome.
+CAMPO_TEXTO_MM03 = ("wnd[0]/usr/tabsTABSPR1/tabpSP01/ssubTABFRA1:SAPLMGMM:2004/"
+                    "subSUB1:SAPLMGD1:1002/txtMAKT-MAKTX")
+
+
+def texto_da_mm03(sap, material):
+    """Texto breve do material na MM03 (usado quando a transação da consulta não o
+    mostra). Material que não existe falha com a mensagem do SAP."""
+    sap.texto("wnd[0]/tbar[0]/okcd", "/nmm03")
+    sap.tecla("wnd[0]", 0)
+    sap.texto(CAMPO_MATERIAL_MM03, material)
+    sap.tecla("wnd[0]", 0)
+    sap.conferir_status()  # material que não existe
+    if sap.existe("wnd[1]"):  # seleção de visões: confirma as que já vêm marcadas
+        sap.tecla("wnd[1]", 0)
+        sap.conferir_status()
+    try:
+        return str(sap.ler(CAMPO_TEXTO_MM03) or "")
+    except ErroSap:
+        try:
+            return sap.ler_por_nome("MAKT-MAKTX")
+        except ErroSap:
+            return ""  # sem descrição, mas o part number continua na lista

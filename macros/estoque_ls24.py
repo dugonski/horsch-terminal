@@ -1,6 +1,7 @@
 """Estoque disponível por part number ou pelo texto breve (ex.: *dt(2)*).
 
-Part numbers (só números, como 60126038) vão todos numa consulta só da LX02: a tela
+Part numbers (só números, como 60126038): até 10, um por um na LS24; mais de 10,
+todos numa consulta só da LX02. A tela
 dela não tem campo de material, então a lista do depósito vem inteira e o app fica
 só com as linhas dos part numbers. Se a LX02 falhar, cada um é consultado na LS24.
 
@@ -54,7 +55,10 @@ POSICAO_LX02 = "wnd[0]/usr/ctxtS1_LGPLA-LOW"
 SEPARADOR_DECIMAL = ","  # quantidades no formato do SAP em português (4,000 = quatro)
 CAMPO_MATERIAL = busca_material.CAMPO_MATERIAL
 
-LIMITE_DA_LS24 = 5  # acima disso, o estoque vem da LX02 numa consulta só
+LIMITE_DA_LS24 = 5  # buscas por texto: acima disso, o estoque vem da LX02 numa consulta só
+# Part numbers: até este número, um por um na LS24. A LX02 traz o depósito inteiro (a
+# tela dela não filtra por material), o que só compensa com listas maiores.
+LIMITE_DE_PNS_NA_LS24 = 10
 FILTRO = "wnd[1]/usr/subSUB_CONFIGURATION:SAPLSALV_CUL_FILTER_CRITERIA:0600/"
 FILTRO_COLUNAS = FILTRO + "cntlCONTAINER1_FILT/shellcont/shell"
 FILTRO_ADICIONAR = FILTRO + "btnAPP_WL_SING"
@@ -102,10 +106,10 @@ def dividir(linha):
 
 
 def por_lote(sap, itens):
-    """Todos os part numbers da lista numa consulta só da LX02. As buscas por texto
-    não vêm aqui: seguem uma por uma com por_item()."""
+    """Mais de 10 part numbers: todos numa consulta só da LX02. Com até 10, devolve {}
+    e eles seguem um por um na LS24 com por_item(), como as buscas por texto."""
     pns = [item for item in itens if eh_pn(item)]
-    if not pns:
+    if len(pns) <= LIMITE_DE_PNS_NA_LS24:
         return {}
     inicio = time.monotonic()
     andamento("Consultando %d part numbers na LX02..." % len(pns))
@@ -117,11 +121,19 @@ def por_lote(sap, itens):
 
 
 def por_item(sap, busca):
-    if eh_pn(busca):  # só quando a LX02 não deu: um por um na LS24
+    if eh_pn(busca):  # até 10 part numbers, ou quando a LX02 não deu: um por um na LS24
         inicio = time.monotonic()
         andamento("Estoque de %s na LS24..." % busca)
         quantidade, unidade = _estoque(sap, busca)
-        item = Item(busca, "", quantidade, unidade) if quantidade else None
+        # A LS24 não mostra o texto breve: ele vem da MM03, só para quem tem estoque.
+        texto = ""
+        if quantidade:
+            andamento("Descrição de %s na MM03..." % busca)
+            try:
+                texto = busca_material.texto_da_mm03(sap, busca)
+            except ErroSap:
+                pass  # sem descrição, mas o estoque continua valendo
+        item = Item(busca, texto, quantidade, unidade) if quantidade else None
         return EstoquePn(busca, item, "LS24", time.monotonic() - inicio)
     padrao = busca_material.padrao_de(busca)
     inicio = time.monotonic()

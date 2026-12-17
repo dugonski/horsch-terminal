@@ -75,7 +75,8 @@ class TestEstoquePorPn(unittest.TestCase):
 
     def test_consulta_unica_na_lx02(self):
         sessao = SessaoGravando()
-        resultado = estoque.por_lote(sessao, ["60126038", "*dt(2)*", "347357", "60000000"])
+        with mock.patch.object(estoque, "LIMITE_DE_PNS_NA_LS24", 2):
+            resultado = estoque.por_lote(sessao, ["60126038", "*dt(2)*", "347357", "60000000"])
         self.assertEqual(set(resultado), {"60126038", "347357", "60000000"})  # a busca por texto fica de fora
         self.assertEqual(sessao.preenchidos["wnd[0]/usr/ctxtS1_LGNUM"], "850")
         self.assertEqual(sessao.preenchidos["wnd[0]/usr/ctxtWERKS-LOW"], "8500")
@@ -90,12 +91,17 @@ class TestEstoquePorPn(unittest.TestCase):
     def test_sem_lote_nao_consulta(self):
         self.assertEqual(estoque.por_lote(SessaoGravando(), ["*dt(2)*"]), {})
 
+    def test_ate_10_part_numbers_vao_para_a_ls24(self):
+        pns = ["6012603%d" % numero for numero in range(10)]
+        self.assertEqual(estoque.por_lote(SessaoGravando(), pns), {})  # seguem um por um
+        self.assertEqual(len(estoque.por_lote(SessaoGravando(), pns + ["60000000"])), 11)  # mais de 10: LX02
+
     def test_um_por_um_na_ls24(self):
         resultado = estoque.por_item(SessaoGravando(), "60126040")
         self.assertEqual((resultado.metodo, resultado.item.quantidade), ("LS24", 12))
 
     def test_ctrl_v_e_planilha_incluem_pn_sem_estoque(self):
-        resultado = estoque.por_lote(SessaoGravando(), ["60126038", "60000000"])
+        resultado = {pn: estoque.por_item(SessaoGravando(), pn) for pn in ("60126038", "60000000")}
         copiado = []
         with mock.patch("src.area_de_transferencia.copiar", side_effect=lambda texto: copiado.append(texto) or True):
             saida = estoque.concluir(["60126038", "60000000"], resultado)
